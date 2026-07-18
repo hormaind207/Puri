@@ -15,10 +15,7 @@ const GEMINI_MODEL_CHAIN = [
   "gemini-2.5-flash-lite",
 ] as const;
 
-// analyze와 동일하게 개발 중에는 lite부터 (배포 전 체인 맨 앞으로 되돌릴 것)
-const DEV_START_MODEL: (typeof GEMINI_MODEL_CHAIN)[number] = "gemini-3.1-flash-lite";
-const START_INDEX = Math.max(0, GEMINI_MODEL_CHAIN.indexOf(DEV_START_MODEL));
-const MODELS_TO_TRY = GEMINI_MODEL_CHAIN.slice(START_INDEX);
+const MODELS_TO_TRY = GEMINI_MODEL_CHAIN;
 
 function geminiEndpointFor(model: string): string {
   return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -68,12 +65,12 @@ export async function POST(req: Request) {
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: "질문이 없어요" }, { status: 400 });
+    return NextResponse.json({ error: "NO_QUESTION", code: "NO_QUESTION" }, { status: 400 });
   }
 
   const text = typeof body.text === "string" ? sanitizeQuestion(body.text) : "";
   if (!text) {
-    return NextResponse.json({ error: "질문이 없어요" }, { status: 400 });
+    return NextResponse.json({ error: "NO_QUESTION", code: "NO_QUESTION" }, { status: 400 });
   }
 
   const lang = typeof body.lang === "string" ? body.lang : "en";
@@ -86,7 +83,7 @@ export async function POST(req: Request) {
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return NextResponse.json({ error: "서버에 API 키가 설정되지 않았어요" }, { status: 500 });
+    return NextResponse.json({ error: "NO_API_KEY", code: "NO_API_KEY" }, { status: 500 });
   }
 
   const prompt = `A foreign parent in Korea wants to message their child's teacher.
@@ -139,24 +136,21 @@ Rules:
         break;
       }
     } catch {
-      return NextResponse.json(
-        { error: "답장을 만들지 못했어요. 다시 시도해주세요." },
-        { status: 502 },
-      );
+      continue;
     } finally {
       clearTimeout(timeoutId);
     }
   }
 
   if (!geminiRes) {
-    return NextResponse.json({ error: "잠시 후 다시 시도해주세요" }, { status: 429 });
+    return NextResponse.json({ error: "RATE_LIMIT", code: "RATE_LIMIT" }, { status: 429 });
   }
   if (!geminiRes.ok) {
     if (geminiRes.status === 429) {
-      return NextResponse.json({ error: "잠시 후 다시 시도해주세요" }, { status: 429 });
+      return NextResponse.json({ error: "RATE_LIMIT", code: "RATE_LIMIT" }, { status: 429 });
     }
     return NextResponse.json(
-      { error: "답장을 만들지 못했어요. 다시 시도해주세요." },
+      { error: "REPLY_FAILED", code: "REPLY_FAILED" },
       { status: 502 },
     );
   }
@@ -166,7 +160,7 @@ Rules:
     geminiJson = await geminiRes.json();
   } catch {
     return NextResponse.json(
-      { error: "답장을 이해하지 못했어요. 다시 시도해주세요." },
+      { error: "REPLY_FAILED", code: "REPLY_FAILED" },
       { status: 502 },
     );
   }
@@ -179,7 +173,7 @@ Rules:
 
   if (typeof rawText !== "string") {
     return NextResponse.json(
-      { error: "답장을 이해하지 못했어요. 다시 시도해주세요." },
+      { error: "REPLY_FAILED", code: "REPLY_FAILED" },
       { status: 502 },
     );
   }
@@ -189,7 +183,7 @@ Rules:
     parsed = JSON.parse(stripCodeFence(rawText));
   } catch {
     return NextResponse.json(
-      { error: "답장을 이해하지 못했어요. 다시 시도해주세요." },
+      { error: "REPLY_FAILED", code: "REPLY_FAILED" },
       { status: 502 },
     );
   }
@@ -199,7 +193,7 @@ Rules:
   const meaning = typeof r.meaning === "string" ? r.meaning.trim() : "";
   if (!ko) {
     return NextResponse.json(
-      { error: "답장을 이해하지 못했어요. 다시 시도해주세요." },
+      { error: "REPLY_FAILED", code: "REPLY_FAILED" },
       { status: 502 },
     );
   }

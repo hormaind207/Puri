@@ -121,11 +121,7 @@ const GEMINI_MODEL_CHAIN = [
   "gemini-2.5-flash-lite",
 ] as const;
 
-// TODO: 배포 전에 이 값을 GEMINI_MODEL_CHAIN[0]으로 바꾸기
-// (지금은 일일 사용량 제한 때문에 체인 중간의 lite 모델부터 시작하도록 개발 중)
-const DEV_START_MODEL: (typeof GEMINI_MODEL_CHAIN)[number] = "gemini-3.1-flash-lite";
-const START_INDEX = Math.max(0, GEMINI_MODEL_CHAIN.indexOf(DEV_START_MODEL));
-const MODELS_TO_TRY = GEMINI_MODEL_CHAIN.slice(START_INDEX);
+const MODELS_TO_TRY = GEMINI_MODEL_CHAIN;
 
 function geminiEndpointFor(model: string): string {
   return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -585,24 +581,24 @@ export async function POST(req: Request) {
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: "이미지가 없어요" }, { status: 400 });
+    return NextResponse.json({ error: "NO_IMAGE", code: "NO_IMAGE" }, { status: 400 });
   }
 
   const imageUrls = collectImageDataUrls(body);
   if (imageUrls.length === 0) {
-    return NextResponse.json({ error: "이미지가 없어요" }, { status: 400 });
+    return NextResponse.json({ error: "NO_IMAGE", code: "NO_IMAGE" }, { status: 400 });
   }
 
   const parsedImages = imageUrls.map(parseDataUrl);
   if (parsedImages.some((p) => !p)) {
-    return NextResponse.json({ error: "이미지 형식이 올바르지 않아요" }, { status: 400 });
+    return NextResponse.json({ error: "BAD_IMAGE", code: "BAD_IMAGE" }, { status: 400 });
   }
 
   const lang = typeof body.lang === "string" ? body.lang : "";
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return NextResponse.json({ error: "서버에 API 키가 설정되지 않았어요" }, { status: 500 });
+    return NextResponse.json({ error: "NO_API_KEY", code: "NO_API_KEY" }, { status: 500 });
   }
 
   const prompt = buildPrompt(lang, parsedImages.length);
@@ -625,9 +621,7 @@ export async function POST(req: Request) {
     },
   });
 
-  // 체인의 모델을 순서대로 시도한다. 사용량 초과(429)나 이 키로 못 쓰는 모델(404)이면
-  // 다음 모델로 넘어가고, 그 외 에러(네트워크 예외 포함)는 모델을 바꿔도 똑같이 실패할
-  // 가능성이 높으므로 즉시 반환한다.
+  // 체인의 모델을 순서대로 시도. 429/404·타임아웃·네트워크 오류는 다음 모델로 폴백.
   let geminiRes: Response | null = null;
   for (const model of MODELS_TO_TRY) {
     const controller = new AbortController();
@@ -646,28 +640,23 @@ export async function POST(req: Request) {
         geminiRes = res;
         break;
       }
-      // 429/404는 다음 모델로 계속 (이 모델은 지금 못 씀)
     } catch {
-      return NextResponse.json(
-        { error: "안내문을 분석하지 못했어요. 다시 시도해주세요." },
-        { status: 502 },
-      );
+      continue;
     } finally {
       clearTimeout(timeoutId);
     }
   }
 
   if (!geminiRes) {
-    // 체인의 모든 모델이 사용량 초과거나 이 키로 못 쓰는 상태
-    return NextResponse.json({ error: "잠시 후 다시 시도해주세요" }, { status: 429 });
+    return NextResponse.json({ error: "RATE_LIMIT", code: "RATE_LIMIT" }, { status: 429 });
   }
 
   if (!geminiRes.ok) {
     if (geminiRes.status === 429) {
-      return NextResponse.json({ error: "잠시 후 다시 시도해주세요" }, { status: 429 });
+      return NextResponse.json({ error: "RATE_LIMIT", code: "RATE_LIMIT" }, { status: 429 });
     }
     return NextResponse.json(
-      { error: "안내문을 분석하지 못했어요. 다시 시도해주세요." },
+      { error: "ANALYZE_FAILED", code: "ANALYZE_FAILED" },
       { status: 502 },
     );
   }
@@ -677,7 +666,7 @@ export async function POST(req: Request) {
     geminiJson = await geminiRes.json();
   } catch {
     return NextResponse.json(
-      { error: "분석 결과를 이해하지 못했어요. 다시 시도해주세요." },
+      { error: "ANALYZE_FAILED", code: "ANALYZE_FAILED" },
       { status: 502 },
     );
   }
@@ -690,7 +679,7 @@ export async function POST(req: Request) {
 
   if (typeof text !== "string") {
     return NextResponse.json(
-      { error: "분석 결과를 이해하지 못했어요. 다시 시도해주세요." },
+      { error: "ANALYZE_FAILED", code: "ANALYZE_FAILED" },
       { status: 502 },
     );
   }
@@ -700,7 +689,7 @@ export async function POST(req: Request) {
     parsed = JSON.parse(stripCodeFence(text));
   } catch {
     return NextResponse.json(
-      { error: "분석 결과를 이해하지 못했어요. 다시 시도해주세요." },
+      { error: "ANALYZE_FAILED", code: "ANALYZE_FAILED" },
       { status: 502 },
     );
   }
@@ -710,7 +699,7 @@ export async function POST(req: Request) {
 
   if (!hasValidShape(parsed)) {
     return NextResponse.json(
-      { error: "분석 결과를 이해하지 못했어요. 다시 시도해주세요." },
+      { error: "ANALYZE_FAILED", code: "ANALYZE_FAILED" },
       { status: 502 },
     );
   }

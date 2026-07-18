@@ -1370,6 +1370,19 @@ const UI_EN = {
   tabDetail: 'Details',
   tabGlanceEmpty: 'No urgent to-dos or warnings in this notice.',
   tabDetailEmpty: 'No fees, supplies, or extra details here.',
+  photoMax: 'You can add up to 3 photos',
+  photoPartialAdd: 'Max {max} photos — added {n}',
+  photoLoadFail: "Couldn't load some photos",
+  translateFail: 'Translation failed',
+  translateApplying: 'Applying…',
+  translateFallback: 'Showing English UI (translation limit or unknown language)',
+  langFallbackNotice: "We couldn't reliably translate into your requested language, so this is shown in English instead.",
+  typeLangTrigger: 'Type your language / 직접 입력',
+  customLangPrefix: 'Custom: {lang}',
+  errRateLimit: 'Please try again in a moment',
+  errNoImage: 'Please add a photo first',
+  errBadImage: 'That image format is not supported',
+  errServer: 'Server error. Please try again.',
 };
 
 /** 고정 9개 언어용 메인화면 정적 사전 */
@@ -1473,6 +1486,19 @@ const UI = {
     tabDetail: '자세히 보기',
     tabGlanceEmpty: '급히 할 일이나 주의사항이 없어요.',
     tabDetailEmpty: '비용·준비물·추가 안내가 없어요.',
+    photoMax: '사진은 최대 3장까지예요',
+    photoPartialAdd: '최대 {max}장까지라 {n}장만 추가했어요',
+    photoLoadFail: '일부 사진을 불러오지 못했어요',
+    translateFail: '번역에 실패했어요',
+    translateApplying: '적용 중…',
+    translateFallback: '번역 한도 등으로 영어 화면을 보여드려요',
+    langFallbackNotice: '요청하신 언어로 안정적으로 쓰기 어려워 영어로 보여드려요.',
+    typeLangTrigger: 'Type your language / 직접 입력',
+    customLangPrefix: '직접 입력: {lang}',
+    errRateLimit: '잠시 후 다시 시도해주세요',
+    errNoImage: '먼저 사진을 찍어주세요',
+    errBadImage: '지원하지 않는 이미지 형식이에요',
+    errServer: '서버 오류가 났어요. 다시 시도해주세요.',
   },
   vi: {
     headline1: 'Tin từ trường,',
@@ -2246,6 +2272,34 @@ function getUiBundle() {
   return { ...UI_EN };
 }
 
+/** XSS 방지 — LLM/사용자 문자열을 HTML에 넣을 때 사용 */
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** API code/status → 사용자 언어 메시지 */
+function apiErrorMessage(data, status, fallbackKey) {
+  const c = getUiBundle();
+  const code = (data && (data.code || data.error)) || '';
+  const map = {
+    RATE_LIMIT: c.errRateLimit,
+    NO_IMAGE: c.errNoImage || c.needPhotoFirst,
+    BAD_IMAGE: c.errBadImage,
+    NO_API_KEY: c.errServer,
+    ANALYZE_FAILED: c.errorFallback,
+    REPLY_FAILED: c.replyFail,
+    NO_QUESTION: c.replyNeedQuestion,
+  };
+  if (map[code]) return map[code];
+  if (status === 429) return c.errRateLimit || c.errorFallback;
+  return (fallbackKey && c[fallbackKey]) || c.errorFallback;
+}
+
 function formatPhotoHint(tpl, n) {
   return String(tpl || '{n}/3').replace('{n}', String(n));
 }
@@ -2376,21 +2430,23 @@ function hydrateSpeakButtons(label) {
 function flagMarkup(l) {
   const label = l.name || l.label || l.code || '';
   if (l.flagCc) {
-    return `<img class="flag-img" src="https://flagcdn.com/w80/${l.flagCc}.png"
+    const cc = String(l.flagCc).toLowerCase().replace(/[^a-z0-9]/g, '');
+    return `<img class="flag-img" src="https://flagcdn.com/w80/${cc}.png"
       width="40" height="28" alt="" loading="lazy"
       onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-      <span class="flag-fallback" aria-hidden="true">${l.flag || '🌐'}</span>`;
+      <span class="flag-fallback" aria-hidden="true">${escapeHtml(l.flag || '🌐')}</span>`;
   }
-  return `<span class="flag-fallback" style="display:block" aria-hidden="true">${l.flag || '🌐'}</span>`;
+  return `<span class="flag-fallback" style="display:block" aria-hidden="true">${escapeHtml(l.flag || '🌐')}</span>`;
 }
 
 function renderLangTile(l, selected) {
   const codeAttr = String(l.code).replace(/'/g, "\\'");
   const label = l.name || l.label || l.code;
+  const safeLabel = escapeHtml(label);
   return `<button type="button" class="lang-tile ${selected ? 'sel' : ''}"
-    onclick="selectLang('${codeAttr}', false)" aria-label="${label}">
+    onclick="selectLang('${codeAttr}', false)" aria-label="${safeLabel}">
     ${flagMarkup(l)}
-    <span class="name">${label}</span>
+    <span class="name">${safeLabel}</span>
   </button>`;
 }
 
@@ -2439,9 +2495,9 @@ function renderLangGrid() {
     sheetList.innerHTML = sheetItems.map(l => `
       <div class="sheet-lang-opt ${l.code === currentLang ? 'sel' : ''}" onclick="selectLang('${String(l.code).replace(/'/g, "\\'")}', true)">
         ${l.flagCc
-          ? `<img class="flag-img" src="https://flagcdn.com/w40/${l.flagCc}.png" width="22" height="16" alt="" style="border-radius:2px">`
-          : `<span class="flag">${l.flag}</span>`}
-        <span>${l.name}</span><span class="tick">✓</span>
+          ? `<img class="flag-img" src="https://flagcdn.com/w40/${escapeHtml(l.flagCc)}.png" width="22" height="16" alt="" style="border-radius:2px">`
+          : `<span class="flag">${escapeHtml(l.flag || '🌐')}</span>`}
+        <span>${escapeHtml(l.name)}</span><span class="tick">✓</span>
       </div>`).join('');
   }
 
@@ -2462,11 +2518,12 @@ function renderLangGrid() {
   const body = document.getElementById('langCustomBody');
   if (trigger && label && body) {
     if (isCustom) {
-      label.textContent = `Custom: ${currentLang}`;
+      const tpl = getUiBundle().customLangPrefix || 'Custom: {lang}';
+      label.textContent = String(tpl).replace('{lang}', currentLang);
       trigger.classList.add('open');
       body.style.maxHeight = '999px';
     } else {
-      label.textContent = 'Type your language / 직접 입력';
+      label.textContent = getUiBundle().typeLangTrigger || 'Type your language / 직접 입력';
       trigger.classList.remove('open');
       body.style.maxHeight = '0px';
     }
@@ -2557,7 +2614,7 @@ async function submitCustomLang(source) {
     if (!res.ok) {
       const errBody = ctype.includes('json') ? await res.json().catch(() => ({})) : {};
       hideTranslateProgress();
-      toast((errBody && errBody.error) || 'Translation failed');
+      toast((errBody && errBody.error) || getUiBundle().translateFail);
       if (applyBtn) applyBtn.disabled = false;
       return;
     }
@@ -2571,21 +2628,22 @@ async function submitCustomLang(source) {
     }
   } catch {
     hideTranslateProgress();
-    toast('Translation failed');
+    toast(getUiBundle().translateFail);
     if (applyBtn) applyBtn.disabled = false;
     return;
   }
 
   if (!data || !data.ui) {
     hideTranslateProgress();
-    toast('Translation failed');
+    toast(getUiBundle().translateFail);
     if (applyBtn) applyBtn.disabled = false;
     return;
   }
 
   // 적용 직전: 진행률 100%로 고정 (화면 반영 끝날 때까지 오버레이 유지)
   setTranslateProgress(1, 1);
-  document.getElementById('translateSub').textContent = 'Applying…';
+  const applySub = document.getElementById('translateSub');
+  if (applySub) applySub.textContent = getUiBundle().translateApplying || 'Applying…';
 
   const code = (data.code || aliasKey).toLowerCase();
   const label = data.label || name;
@@ -2610,7 +2668,7 @@ async function submitCustomLang(source) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       hideTranslateProgress();
-      if (data.fallback) toast('Showing English UI (translation limit or unknown language)');
+      if (data.fallback) toast(getUiBundle().translateFallback);
     });
   });
 }
@@ -2733,14 +2791,14 @@ let askReplyCache = { ko: '', meaning: '' };
    ========================================================= */
 function pickCamera() {
   if (imageDataUrls.length >= MAX_IMAGES) {
-    toast('사진은 최대 3장까지예요');
+    toast(getUiBundle().photoMax);
     return;
   }
   document.getElementById('camInput').click();
 }
 function pickAlbum() {
   if (imageDataUrls.length >= MAX_IMAGES) {
-    toast('사진은 최대 3장까지예요');
+    toast(getUiBundle().photoMax);
     return;
   }
   document.getElementById('albumInput').click();
@@ -2820,11 +2878,14 @@ async function addImagesFromFiles(fileList) {
 
   const room = MAX_IMAGES - imageDataUrls.length;
   if (room <= 0) {
-    toast('사진은 최대 3장까지예요');
+    toast(getUiBundle().photoMax);
     return;
   }
   const toAdd = files.slice(0, room);
-  if (files.length > room) toast(`최대 ${MAX_IMAGES}장까지라 ${toAdd.length}장만 추가했어요`);
+  if (files.length > room) {
+    const tpl = getUiBundle().photoPartialAdd || 'Max {max} photos — added {n}';
+    toast(String(tpl).replace('{max}', String(MAX_IMAGES)).replace('{n}', String(toAdd.length)));
+  }
 
   for (const file of toAdd) {
     try {
@@ -2837,7 +2898,7 @@ async function addImagesFromFiles(fileList) {
       }
       imageDataUrls.push(compressed);
     } catch {
-      toast('일부 사진을 불러오지 못했어요');
+      toast(getUiBundle().photoLoadFail);
     }
   }
   resultCache = {};
@@ -2929,7 +2990,7 @@ async function runAnalysis() {
 
   if (!res.ok) {
     stopLoadingAnimation();
-    showError((data && data.error) || fallbackErrorMsg());
+    showError(apiErrorMessage(data, res.status, 'errorFallback'));
     return;
   }
 
@@ -2999,13 +3060,13 @@ function renderTodoBody(items) {
     <div class="todo-item" id="block-${idx}">
       <div class="chk" onclick="toggleBlockCheck(${idx})">${icon('check')}</div>
       <div class="todo-text">
-        <div class="todo-title">${t.title ?? ''}</div>
+        <div class="todo-title">${escapeHtml(t.title ?? '')}</div>
         <div class="todo-meta">
-          ${t.due ? `<span class="todo-due ${t.soon ? 'soon' : ''}">${dueUntilText(t.due)}</span>` : ''}
-          ${t.confidence === 'low' ? `<span class="todo-confidence">${c.needsConfirm}</span>` : ''}
+          ${t.due ? `<span class="todo-due ${t.soon ? 'soon' : ''}">${escapeHtml(dueUntilText(t.due))}</span>` : ''}
+          ${t.confidence === 'low' ? `<span class="todo-confidence">${escapeHtml(c.needsConfirm)}</span>` : ''}
         </div>
         ${t.calendar && t.calendar.date
-          ? `<button class="cal-btn" onclick="addToCalendar(${idx})">${c.addToCalendar}</button>`
+          ? `<button class="cal-btn" onclick="addToCalendar(${idx})">${escapeHtml(c.addToCalendar)}</button>`
           : ''}
       </div>
     </div>`).join('');
@@ -3015,7 +3076,7 @@ function renderWarningBody(items) {
   return items.map(({ block: w }) => `
     <div class="warn-item ${w.level === 'high' ? 'high' : ''}">
       <span class="warn-dot"></span>
-      <span>${w.text ?? ''}</span>
+      <span>${escapeHtml(w.text ?? '')}</span>
     </div>`).join('');
 }
 
@@ -3027,17 +3088,17 @@ function renderMoneyBody(items) {
     const hasAccount = detail && (detail.bank || detail.account);
     return `
       <div class="pay-item">
-        <span class="pay-item-label">${m.label ?? ''}</span>
-        <span class="pay-item-amount">${amount}</span>
+        <span class="pay-item-label">${escapeHtml(m.label ?? '')}</span>
+        <span class="pay-item-amount">${escapeHtml(amount)}</span>
       </div>
-      ${m.method || m.dueDate ? `<div class="pay-note">${[m.method, m.dueDate ? dueUntilText(m.dueDate) : ''].filter(Boolean).join(' · ')}</div>` : ''}
-      ${m.confidence === 'low' ? `<div class="pay-confidence">${c.needsConfirm}</div>` : ''}
+      ${m.method || m.dueDate ? `<div class="pay-note">${escapeHtml([m.method, m.dueDate ? dueUntilText(m.dueDate) : ''].filter(Boolean).join(' · '))}</div>` : ''}
+      ${m.confidence === 'low' ? `<div class="pay-confidence">${escapeHtml(c.needsConfirm)}</div>` : ''}
       ${hasAccount ? `
         <div class="pay-detail">
-          <b>${detail.bank || ''}</b> ${detail.account || ''}
-          ${detail.holder ? `(${detail.holder})` : ''}
+          <b>${escapeHtml(detail.bank || '')}</b> ${escapeHtml(detail.account || '')}
+          ${detail.holder ? `(${escapeHtml(detail.holder)})` : ''}
         </div>
-        <button class="copy-btn" onclick="copyPaymentAccount(${idx})">${c.copyAccount}</button>
+        <button class="copy-btn" onclick="copyPaymentAccount(${idx})">${escapeHtml(c.copyAccount)}</button>
       ` : ''}`;
   }).join('');
 
@@ -3046,10 +3107,10 @@ function renderMoneyBody(items) {
 
   return `
     <div class="pay-highlight">
-      <div class="pay-single-label">${c.totalLabel}</div>
+      <div class="pay-single-label">${escapeHtml(c.totalLabel)}</div>
       <div class="pay-row">
-        <span class="pay-amount">${fmtWon(total)}</span>
-        ${methods.length ? `<span class="pay-method">${methods.join(', ')}</span>` : ''}
+        <span class="pay-amount">${escapeHtml(fmtWon(total))}</span>
+        ${methods.length ? `<span class="pay-method">${escapeHtml(methods.join(', '))}</span>` : ''}
       </div>
     </div>
     <div class="pay-items">${rows}</div>`;
@@ -3065,10 +3126,10 @@ function renderSupplyBody(items) {
   const list = items.map(({ block: s, idx }) => `
     <div class="supply-item" id="block-${idx}">
       <div class="chk sm" onclick="toggleBlockCheck(${idx})">${icon('check')}</div>
-      <div class="supply-name">${s.text ?? ''}</div>
+      <div class="supply-name">${escapeHtml(s.text ?? '')}</div>
     </div>`).join('');
   return `
-    <div class="supply-progress" id="supplyProgress">${formatSupplyProgress(0, total)}</div>
+    <div class="supply-progress" id="supplyProgress">${escapeHtml(formatSupplyProgress(0, total))}</div>
     ${list}`;
 }
 
@@ -3076,15 +3137,15 @@ function renderTermBody(items) {
   const tip = getUiBundle().tipLabel || 'Tip';
   return items.map(({ block: g }) => `
     <div class="gloss-item">
-      <div class="gloss-term">${g.term ?? ''}${g.ko ? `<span class="ko">${g.ko}</span>` : ''}</div>
-      <div class="gloss-def">${g.def ?? ''}</div>
-      ${g.tip ? `<div class="gloss-tip"><b>${tip}</b> ${g.tip}</div>` : ''}
+      <div class="gloss-term">${escapeHtml(g.term ?? '')}${g.ko ? `<span class="ko">${escapeHtml(g.ko)}</span>` : ''}</div>
+      <div class="gloss-def">${escapeHtml(g.def ?? '')}</div>
+      ${g.tip ? `<div class="gloss-tip"><b>${escapeHtml(tip)}</b> ${escapeHtml(g.tip)}</div>` : ''}
     </div>`).join('');
 }
 
 function renderNoteBody(items) {
   return items.map(({ block: n }) => `
-    <div class="note-item">${n.text ?? ''}</div>`).join('');
+    <div class="note-item">${escapeHtml(n.text ?? '')}</div>`).join('');
 }
 
 function renderBlockGroup(group) {
@@ -3110,12 +3171,12 @@ function renderBlockGroup(group) {
   if (group.kind === 'term') {
     const c = getUiBundle();
     title = c.glossTitle || (GLOSS_UI[currentLang] || GLOSS_UI.en).title;
-    intro = `<p class="gloss-intro">${c.glossIntro || (GLOSS_UI[currentLang] || GLOSS_UI.en).intro}</p>`;
+    intro = `<p class="gloss-intro">${escapeHtml(c.glossIntro || (GLOSS_UI[currentLang] || GLOSS_UI.en).intro)}</p>`;
   }
 
   return `
     <div class="${meta.cls} stagger-in">
-      <div class="card-head"><span class="head-emoji" aria-hidden="true">${meta.emoji}</span> ${title}</div>
+      <div class="card-head"><span class="head-emoji" aria-hidden="true">${meta.emoji}</span> ${escapeHtml(title)}</div>
       <div class="card-body">${intro}${bodyHtml}</div>
     </div>`;
 }
@@ -3136,14 +3197,14 @@ function renderBlocksContainer() {
   if (!hasTodo && glanceGroups.some(g => g.kind === 'warning')) {
     /* warning만 있어도 OK */
   } else if (!glanceHtml) {
-    glanceHtml = `<div class="tab-empty">${c.tabGlanceEmpty || ''}</div>`;
+    glanceHtml = `<div class="tab-empty">${escapeHtml(c.tabGlanceEmpty || '')}</div>`;
   } else if (!hasTodo) {
-    glanceHtml = `<div class="empty-banner">${c.emptyTodos}</div>` + glanceHtml;
+    glanceHtml = `<div class="empty-banner">${escapeHtml(c.emptyTodos)}</div>` + glanceHtml;
   }
 
   let detailHtml = detailGroups.map(renderBlockGroup).join('');
   if (!detailHtml) {
-    detailHtml = `<div class="tab-empty" id="detailBlocksEmpty">${c.tabDetailEmpty || ''}</div>`;
+    detailHtml = `<div class="tab-empty" id="detailBlocksEmpty">${escapeHtml(c.tabDetailEmpty || '')}</div>`;
   }
 
   const glanceEl = document.getElementById('blocksGlance');
@@ -3251,7 +3312,7 @@ function docTypeBadgeHtml(docType) {
   if (!meta) return '';
   const c = getUiBundle();
   const label = c[meta.key] || docType;
-  return `<span class="doc-type-badge" aria-label="${label}"><span aria-hidden="true">${meta.icon}</span> ${label}</span>`;
+  return `<span class="doc-type-badge" aria-label="${escapeHtml(label)}"><span aria-hidden="true">${meta.icon}</span> ${escapeHtml(label)}</span>`;
 }
 
 function renderSummaryBlock() {
@@ -3264,19 +3325,19 @@ function renderSummaryBlock() {
     if (dday) {
       lines.push(`
         <div class="summary-line deadline">
-          <span class="summary-dday ${dday.over ? 'over' : ''}">${dday.label}</span>
-          <span class="summary-deadline-date">${dueUntilText(deadline)}</span>
+          <span class="summary-dday ${dday.over ? 'over' : ''}">${escapeHtml(dday.label)}</span>
+          <span class="summary-deadline-date">${escapeHtml(dueUntilText(deadline))}</span>
         </div>`);
     }
   }
   if (!skipMoneyDate && totalAmount !== null) {
-    lines.push(`<div class="summary-line amount"><span class="summary-emoji" aria-hidden="true">💰</span>${fmtWon(totalAmount)}</div>`);
+    lines.push(`<div class="summary-line amount"><span class="summary-emoji" aria-hidden="true">💰</span>${escapeHtml(fmtWon(totalAmount))}</div>`);
   }
   if (headline || docType) {
     lines.push(`
       <div class="summary-head-row">
         <div class="summary-line headline">
-          <span class="summary-emoji" aria-hidden="true">📋</span>${headline || ''}
+          <span class="summary-emoji" aria-hidden="true">📋</span>${escapeHtml(headline || '')}
           ${docTypeBadgeHtml(docType)}
         </div>
         <button type="button" class="speak-btn" id="summarySpeakBtn"
@@ -3318,8 +3379,8 @@ function renderPrivacyNotice() {
   notice.style.display = 'flex';
   const fields = Array.isArray(p.maskedFields) ? p.maskedFields.map(friendlyPrivacyField).filter(Boolean) : [];
   detail.innerHTML = fields.length
-    ? `<div class="inner">${fields.join(', ')}</div>`
-    : `<div class="inner">${getUiBundle().privacyDetail}</div>`;
+    ? `<div class="inner">${escapeHtml(fields.join(', '))}</div>`
+    : `<div class="inner">${escapeHtml(getUiBundle().privacyDetail)}</div>`;
   notice.classList.remove('open');
   detail.style.maxHeight = '0px';
 }
@@ -3374,7 +3435,7 @@ function renderResult() {
 
   const fb = document.getElementById('langFallbackNotice');
   if (result.langFallback) {
-    fb.textContent = "⚠️ We couldn't reliably translate into your requested language, so this is shown in English instead.";
+    fb.textContent = getUiBundle().langFallbackNotice || UI_EN.langFallbackNotice;
     fb.style.display = 'block';
   } else {
     fb.style.display = 'none';
@@ -3401,8 +3462,8 @@ function renderResult() {
       const low = t.confidence === 'low' ? ' low' : '';
       return `
       <div class="trans-block${low}">
-        <div class="trans-orig">${t.orig ?? ''}</div>
-        <div class="trans-out">${t.out ?? ''}</div>
+        <div class="trans-orig">${escapeHtml(t.orig ?? '')}</div>
+        <div class="trans-out">${escapeHtml(t.out ?? '')}</div>
       </div>`;
     }).join('');
   }
@@ -3821,7 +3882,7 @@ function showReplyPreview(ko, meaning) {
   preview.textContent = currentReplyKo || c.replyNone;
   if (currentReplyMeaning) {
     const label = c.replyMeaningLabel || 'This means:';
-    meaningEl.innerHTML = `<strong>${label}</strong> ${currentReplyMeaning}`;
+    meaningEl.innerHTML = `<strong>${escapeHtml(label)}</strong> ${escapeHtml(currentReplyMeaning)}`;
     meaningEl.classList.add('show');
   } else {
     meaningEl.classList.remove('show');
@@ -3857,7 +3918,7 @@ async function makeAskReply() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      toast((data && data.error) || c.replyFail);
+      toast(apiErrorMessage(data, res.status, 'replyFail'));
       document.getElementById('replyPreview').textContent = c.replyRetry;
       return;
     }
@@ -3979,7 +4040,7 @@ function speakTranslation() {
 
 function openAddPhotoSheet() {
   if (typeof imageDataUrls !== 'undefined' && imageDataUrls.length >= MAX_IMAGES) {
-    toast('사진은 최대 3장까지예요');
+    toast(getUiBundle().photoMax);
     return;
   }
   document.getElementById('overlay').classList.add('show');

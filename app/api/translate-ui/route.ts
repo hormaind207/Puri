@@ -104,6 +104,19 @@ const UI_EN: Record<string, string> = {
   tabDetail: "Details",
   tabGlanceEmpty: "No urgent to-dos or warnings in this notice.",
   tabDetailEmpty: "No fees, supplies, or extra details here.",
+  photoMax: "You can add up to 3 photos",
+  photoPartialAdd: "Max {max} photos — added {n}",
+  photoLoadFail: "Couldn't load some photos",
+  translateFail: "Translation failed",
+  translateApplying: "Applying…",
+  translateFallback: "Showing English UI (translation limit or unknown language)",
+  langFallbackNotice: "We couldn't reliably translate into your requested language, so this is shown in English instead.",
+  typeLangTrigger: "Type your language",
+  customLangPrefix: "Custom: {lang}",
+  errRateLimit: "Please try again in a moment",
+  errNoImage: "Please add a photo first",
+  errBadImage: "That image format is not supported",
+  errServer: "Server error. Please try again.",
 };
 
 /** 언어 이름 / 별칭 → ISO 639-1 + flagcdn 국가코드(flagCc) */
@@ -297,6 +310,43 @@ function mymemoryCode(code: string): string {
   return code.split("-")[0];
 }
 
+/** 동시 요청 수를 제한한 Promise.all */
+async function mapPool<T, R>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  }
+  const n = Math.min(Math.max(1, concurrency), items.length || 1);
+  await Promise.all(Array.from({ length: n }, () => worker()));
+  return results;
+}
+
+/** 번역 후에도 플레이스홀더가 살아 있는지 확인하고, 깨졌으면 영어로 복구 */
+function ensurePlaceholders(ui: Record<string, string>) {
+  const checks: [string, string[]][] = [
+    ["dueUntil", ["{date}"]],
+    ["photoPartialAdd", ["{max}", "{n}"]],
+    ["customLangPrefix", ["{lang}"]],
+    ["supplyProgress", ["{done}", "{total}"]],
+  ];
+  for (const [key, needs] of checks) {
+    const val = String(ui[key] || "");
+    if (!needs.every((p) => val.includes(p))) {
+      ui[key] = UI_EN[key];
+    }
+  }
+  ui.photoHint = "{n}/3";
+  ui.wonSuffix = " won";
+}
+
 export async function POST(req: Request) {
   let body: { langName?: unknown };
   try {
@@ -364,33 +414,26 @@ export async function POST(req: Request) {
       let anyFail = false;
       let done = 0;
 
-      // 병렬 번역 — 끝나는 족족 진행률 이벤트
-      await Promise.all(
-        entries.map(async ([key, text]) => {
-          const translated = await translateOne(text, target, email);
-          if (translated) {
-            ui[key] = translated;
-          } else {
-            anyFail = true;
-            ui[key] = text;
-          }
-          done += 1;
-          send({
-            type: "progress",
-            done,
-            total,
-            key,
-            ok: Boolean(translated),
-          });
-        })
-      );
+      // 동시성 제한 병렬 번역 — 끝나는 족족 진행률 이벤트
+      await mapPool(entries, 6, async ([key, text]) => {
+        const translated = await translateOne(text, target, email);
+        if (translated) {
+          ui[key] = translated;
+        } else {
+          anyFail = true;
+          ui[key] = text;
+        }
+        done += 1;
+        send({
+          type: "progress",
+          done,
+          total,
+          key,
+          ok: Boolean(translated),
+        });
+      });
 
-      // {date} 플레이스홀더가 번역 중 깨지면 영어 템플릿으로 복구
-      if (!String(ui.dueUntil || "").includes("{date}")) {
-        ui.dueUntil = UI_EN.dueUntil;
-      }
-      ui.photoHint = "{n}/3";
-      ui.wonSuffix = " won";
+      ensurePlaceholders(ui);
 
       send({
         type: "done",
