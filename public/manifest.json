@@ -1,0 +1,25 @@
+{
+  "name": "푸리",
+  "short_name": "푸리",
+  "description": "학교 안내문을 사진 한 장으로 이해하는 도우미",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#e0704a",
+  "background_color": "#fbf5ee",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

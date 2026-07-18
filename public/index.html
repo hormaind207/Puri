@@ -1,0 +1,4184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#e0704a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="푸리" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="apple-touch-icon" href="/icons/icon-192.png" />
+<title>푸리</title>
+<style>
+  /* Phase C: 언어 확장에 맞춰 스크립트별 폰트를 보강.
+     크메르어/태국어는 OS에 해당 스크립트 폰트가 없으면(특히 구형 Windows/저가 안드로이드)
+     글자가 네모(□)로 깨져 아예 못 읽는 경우가 실제로 있어서, 그 두 스크립트만 로컬에
+     자체 호스팅한 서브셋 woff2로 보강했다(공식 Noto Sans에서 해당 유니코드 범위만 추출,
+     14~59KB 수준). unicode-range 덕분에 그 문자가 화면에 실제로 없으면 브라우저가
+     이 파일을 아예 내려받지 않아 대부분의 사용자에게는 네트워크 비용이 0이다.
+     중국어/일본어/몽골어는 대부분의 OS가 시스템 폰트로 이미 지원하므로 폰트 파일을
+     추가하지 않고, font-family 목록에 해당 지역 시스템 폰트 이름만 보강했다. */
+  @font-face {
+    font-family: 'Noto Sans Khmer';
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url('/fonts/noto-sans-khmer.woff2') format('woff2');
+    unicode-range: U+1780-17FF, U+19E0-19FF, U+200C-200D, U+25CC;
+  }
+  @font-face {
+    font-family: 'Noto Sans Thai';
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url('/fonts/noto-sans-thai.woff2') format('woff2');
+    unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC;
+  }
+
+  /* 푸리 — 온화한 웜톤 라이트 베이스. 액션은 코랄/테라코타,
+     D-day 포인트(--warm)는 그보다 한 단계 진한 톤으로 구분. */
+  :root {
+    --bg: #fbf5ee;
+    --paper: #ffffff;
+    --ink: #33271e;
+    --ink-muted: #6a5a4e;
+    --rule: #ecdfd2;
+    --primary: #e0704a;
+    --primary-soft: #fceee6;
+    --warm: #d64f38;
+    --warm-soft: #fde3dc;
+    --warn: #c47a2c;
+    --warn-soft: #fbeed7;
+    --success: #4f9d69;
+    --text: var(--ink);
+    --text-sub: var(--ink-muted);
+    --border: var(--rule);
+    --accent: var(--primary);
+    --accent-soft: var(--primary-soft);
+    --stamp: var(--warm);
+    --stamp-soft: var(--warm-soft);
+    --danger: var(--warm);
+    --danger-soft: var(--warm-soft);
+    --card: var(--paper);
+    --radius: 10px;
+    --font-display: "Avenir Next", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-body: "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic",
+                 "Noto Sans KR", "Noto Sans Khmer", "Noto Sans Thai",
+                 "PingFang SC", "PingFang TC", "Microsoft YaHei", "Microsoft JhengHei",
+                 "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1712;
+      --paper: #262019;
+      --ink: #f4ece3;
+      --ink-muted: #b8a996;
+      --rule: #3b3229;
+      --primary: #f0885f;
+      --primary-soft: #3a291f;
+      --warm: #ff7a5c;
+      --warm-soft: #402019;
+      --warn: #e0a45a;
+      --warn-soft: #382a18;
+      --success: #5fbe7f;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-body);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app {
+    max-width: 480px;
+    margin: 0 auto;
+    min-height: 100vh;
+    position: relative;
+    padding-bottom: 48px;
+  }
+
+  /* ---------- Header ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 10px;
+    padding: 14px 18px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid transparent;
+  }
+  .topbar.scrolled { border-bottom-color: var(--rule); }
+  .topbar .logo { display: none; }
+  .topbar h1 {
+    font-family: var(--font-display);
+    font-size: 20px; font-weight: 800; margin: 0; flex: 1;
+    letter-spacing: -.02em;
+  }
+  .lang-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 600;
+    padding: 10px 12px; border-radius: 8px;
+    background: var(--paper); border: 1px solid var(--rule);
+    color: var(--text); cursor: pointer; flex-shrink: 0; min-height: 44px;
+  }
+  body[data-screen="capture"] .lang-pill { display: none; }
+  .a11y-controls {
+    display: none; align-items: center; gap: 4px; flex-shrink: 0;
+  }
+  body[data-screen="result"] .a11y-controls,
+  body[data-screen="error"] .a11y-controls { display: inline-flex; }
+  .a11y-btn {
+    min-width: 40px; min-height: 44px; padding: 8px 10px;
+    font-size: 14px; font-weight: 800; font-family: inherit;
+    border-radius: 8px; cursor: pointer;
+    color: var(--text); background: var(--paper);
+    border: 1px solid var(--rule);
+  }
+  .a11y-btn:active { opacity: 0.85; }
+  .a11y-btn.on {
+    color: var(--accent); background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  /* ⑪ 고대비(야외) */
+  body.contrast-high {
+    --bg: #000000;
+    --paper: #0a0a0a;
+    --ink: #ffffff;
+    --ink-muted: #e8e8e8;
+    --rule: #666666;
+    --primary: #e8906a;
+    --primary-soft: #1a1210;
+    --warm: #ff8a6a;
+    --warm-soft: #1f1010;
+    --warn: #f0b060;
+    --warn-soft: #1a1408;
+    --success: #6fd090;
+    --border: #666666;
+    --card: #0a0a0a;
+  }
+
+  .supply-progress {
+    font-size: 13px; font-weight: 700; color: var(--text-sub);
+    margin: 0 0 10px; font-variant-numeric: tabular-nums;
+  }
+  .doc-type-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 12.5px; font-weight: 800;
+    padding: 4px 10px; border-radius: 999px;
+    background: var(--primary-soft); color: var(--primary);
+    border: 1px solid var(--primary); flex-shrink: 0;
+    vertical-align: middle; margin-left: 8px;
+  }
+  .trans-block.low .trans-out {
+    background: color-mix(in srgb, var(--warn-soft) 55%, transparent);
+    border-radius: 4px; padding: 2px 4px;
+    border-bottom: 1.5px dashed color-mix(in srgb, var(--warn) 55%, transparent);
+  }
+  .pay-confidence {
+    display: inline-flex; margin-top: 6px;
+    font-size: 12px; font-weight: 700; color: var(--warn);
+  }
+  .install-btn {
+    display: none; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; font-family: inherit;
+    padding: 10px 12px; border-radius: 8px; min-height: 44px; flex-shrink: 0;
+    color: var(--accent); background: var(--accent-soft);
+    border: 1.5px solid var(--accent); cursor: pointer;
+  }
+  .install-btn.show { display: inline-flex; }
+  .install-btn:active { opacity: 0.85; }
+  .install-banner {
+    display: none; margin: 16px 0 0; padding: 14px 16px;
+    border-radius: 10px; border: 1.5px dashed var(--accent);
+    background: var(--accent-soft);
+  }
+  .install-banner.show { display: block; }
+  .install-banner p {
+    margin: 0 0 10px; font-size: 13.5px; font-weight: 600;
+    color: var(--text); line-height: 1.4;
+  }
+  .install-banner .install-btn {
+    display: inline-flex; width: 100%;
+  }
+
+  .screen { display: none; padding: 0 16px; animation: rise .4s ease; }
+  .screen.active { display: block; }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes stamp-in {
+    from { opacity: 0; transform: scale(1.06) rotate(-1.5deg); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* ---------- Landing ---------- */
+  .landing { padding: 4px 0 28px; }
+  .landing .hero { text-align: left; padding: 4px 2px 0; }
+  .hero-flow {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px; margin: 0 0 16px;
+    background: var(--primary-soft); border-radius: 999px;
+  }
+  .hero-flow-step { font-size: 22px; line-height: 1; }
+  .hero-flow-arrow { color: var(--primary); font-weight: 800; font-size: 15px; }
+  .landing .hero h2 {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 5.8vw, 28px); font-weight: 800;
+    margin: 0 0 10px; letter-spacing: -.03em; line-height: 1.3;
+  }
+  .landing .subcopy {
+    color: var(--text-sub); font-size: 15px; margin: 0 0 22px;
+    line-height: 1.45; font-weight: 500;
+  }
+  .lang-grid-block {
+    margin-bottom: 24px; padding-bottom: 24px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .lang-grid-label {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 15px; font-weight: 800; color: var(--text);
+    margin: 0 2px 12px;
+  }
+  .lang-grid-label .lang-grid-emoji { font-size: 18px; line-height: 1; }
+  .lang-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .lang-tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; text-align: center; min-height: 80px; padding: 10px 6px;
+    border-radius: 12px; border: 1.5px solid var(--rule);
+    background: var(--paper); color: var(--text); cursor: pointer; font-family: inherit;
+    box-shadow: 0 1px 2px rgba(51, 39, 30, .06);
+  }
+  .lang-tile.sel { border-color: var(--primary); background: var(--primary-soft); }
+  .lang-tile .flag-img {
+    width: 40px; height: 28px; object-fit: contain; object-position: center;
+    border-radius: 2px; display: block;
+    background: color-mix(in srgb, var(--rule) 40%, transparent);
+  }
+  .lang-tile .flag-fallback {
+    font-size: 28px; line-height: 1; display: none;
+  }
+  .lang-tile .name {
+    font-size: 12px; font-weight: 700; line-height: 1.25;
+    color: var(--text); word-break: keep-all;
+  }
+  .lang-custom-row { margin-top: 10px; }
+  .lang-custom-extras {
+    display: none; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    margin-top: 10px;
+  }
+  .lang-custom-extras.show { display: grid; }
+  .lang-type-btn {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    min-height: 52px; padding: 10px 14px; border-radius: 12px;
+    border: 1.5px dashed var(--primary); background: var(--primary-soft);
+    color: var(--text); cursor: pointer; font-family: inherit; text-align: left;
+  }
+  .lang-type-btn .type-ico {
+    width: 28px; height: 28px; flex-shrink: 0; color: var(--primary);
+  }
+  .lang-type-btn .type-ico svg { width: 100%; height: 100%; display: block; }
+  .lang-type-btn .type-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .lang-type-btn .type-en { font-size: 14px; font-weight: 800; color: var(--primary); }
+  .lang-type-btn .type-ko { font-size: 12px; font-weight: 600; color: var(--text-sub); }
+  .capture-custom { display: none; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .capture-custom.show { display: flex; }
+  .capture-custom .capture-custom-row { display: flex; gap: 8px; }
+  .capture-custom input {
+    flex: 1; min-width: 0; min-height: 44px; border-radius: 8px;
+    border: 1.5px solid var(--border); background: var(--bg); color: var(--text);
+    padding: 0 12px; font-size: 14px; font-family: inherit;
+  }
+  .capture-custom .custom-apply { width: auto; padding: 0 16px; flex-shrink: 0; }
+
+  .capture-box {
+    background: var(--paper); border: 1px solid var(--rule);
+    border-radius: 12px; padding: 20px 16px 16px;
+  }
+  .capture-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 6px 0; }
+  .capture-empty.hide { display: none; }
+  .capture-empty-art { width: 72px; height: 72px; color: var(--primary); }
+  .capture-empty-art svg { width: 100%; height: 100%; display: block; }
+  .capture-empty .hint { font-size: 13px; color: var(--text-sub); font-weight: 600; margin: 0; }
+
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; min-height: 48px; padding: 12px 16px; border-radius: 10px;
+    font-size: 15px; font-weight: 700; border: none; cursor: pointer; font-family: inherit;
+  }
+  .btn .ico { width: 18px; height: 18px; flex-shrink: 0; display: inline-flex; }
+  .btn .ico svg { width: 100%; height: 100%; display: block; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:active { filter: brightness(.94); }
+  .btn-ghost {
+    background: transparent; color: var(--text);
+    border: 1.5px solid var(--rule); margin-top: 8px;
+  }
+  .btn-ghost:disabled, .btn-primary:disabled { opacity: .45; cursor: not-allowed; }
+
+  .thumb-row { display: none; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .thumb-row.show { display: flex; }
+  .thumb-item {
+    position: relative; width: 72px; height: 72px; border-radius: 8px;
+    overflow: hidden; border: 1px solid var(--rule); flex-shrink: 0; background: var(--bg);
+  }
+  .thumb-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-item .rm {
+    position: absolute; top: 4px; right: 4px; width: 28px; height: 28px;
+    border-radius: 6px; border: none; background: rgba(15,17,24,.75); color: #fff;
+    cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center;
+  }
+  .thumb-item .rm .ico { width: 14px; height: 14px; }
+  .capture-actions { margin-top: 14px; display: none; }
+  .capture-actions.show { display: block; }
+  .capture-actions .btn { margin-top: 0; }
+  .capture-actions .btn + .btn { margin-top: 8px; }
+  .photo-hint {
+    display: none; margin-top: 10px; font-size: 12.5px; color: var(--text-sub);
+    font-weight: 600; text-align: center;
+  }
+  .photo-hint.show { display: block; }
+  .hidden-input { display: none; }
+  .ico { display: inline-flex; align-items: center; justify-content: center; }
+  .ico svg { width: 100%; height: 100%; display: block; stroke: currentColor; fill: none;
+    stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 결과 원본 스트립 / 라이트박스 */
+
+  .orig-strip {
+    display: none; gap: 8px; padding: 4px 0 12px; overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .orig-strip.show { display: flex; }
+  .orig-strip .orig-thumb {
+    width: 56px; height: 72px; border-radius: 2px; overflow: hidden;
+    border: 1px solid var(--rule); flex-shrink: 0; cursor: pointer;
+    padding: 0; background: var(--bg);
+  }
+  .orig-strip .orig-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .lightbox {
+    position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,.92);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .lightbox.show { display: flex; }
+  .lightbox img {
+    max-width: 100%; max-height: calc(100% - 80px); object-fit: contain;
+  }
+  .lightbox .lb-close {
+    position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 14px;
+    width: 44px; height: 44px; border-radius: 6px; border: none;
+    background: rgba(255,255,255,.15); color: #fff; font-size: 20px; cursor: pointer;
+  }
+  .lightbox .lb-nav {
+    position: absolute; bottom: calc(20px + env(safe-area-inset-bottom));
+    left: 50%; transform: translateX(-50%); display: flex; gap: 10px;
+  }
+  .lightbox .lb-nav button {
+    min-width: 44px; min-height: 44px; border-radius: 6px; border: none;
+    background: rgba(255,255,255,.18); color: #fff; font-size: 18px;
+    font-weight: 700; cursor: pointer; padding: 0 14px;
+  }
+
+  /* ---------- Loading / Error ---------- */
+  .loading-wrap p { color: var(--text-sub); font-size: 15px; min-height: 22px; }
+  .loading-steps { margin-top: 18px; font-size: 13px; color: var(--text-sub); }
+  .loading-steps span { display: block; opacity: .4; transition: opacity .3s; margin: 4px 0; }
+  .loading-steps span.on { opacity: 1; color: var(--text); font-weight: 600; }
+
+  .loading-wrap { text-align: center; padding: 100px 20px; }
+  .spinner {
+    width: 40px; height: 40px; border-radius: 50%;
+    border: 3px solid var(--rule); border-top-color: var(--accent);
+    margin: 0 auto 20px; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* H-1: 결과 탭 */
+  .result-tabs {
+    display: flex; gap: 0; margin: 12px 0 4px;
+    border-bottom: 2px solid var(--rule);
+  }
+  .result-tab {
+    flex: 1; min-height: 44px; padding: 10px 8px;
+    font-size: 14px; font-weight: 700; font-family: inherit;
+    color: var(--text-sub); background: transparent; border: none;
+    border-bottom: 2.5px solid transparent; margin-bottom: -2px;
+    cursor: pointer;
+  }
+  .result-panel { display: none; padding-top: 8px; }
+  .result-panel.active { display: block; }
+  .tab-empty {
+    font-size: 14px; color: var(--text-sub); font-weight: 600;
+    padding: 20px 8px; text-align: center; line-height: 1.45;
+  }
+
+  /* H-1: docType 액센트 — 본문/카드 배경(--ink, --paper)은 건드리지 않음.
+     뱃지·탭·D-day·요약저장 버튼에만 --theme-accent 적용 (옅은 soft로 본문이 흐려지지 않게). */
+  #screen-result {
+    --theme-accent: #e0704a;
+    --theme-accent-soft: #fceee6;
+  }
+  #screen-result[data-doctype="신청"] {
+    --theme-accent: #5b3d99;
+    --theme-accent-soft: #ebe4f6;
+  }
+  #screen-result[data-doctype="납부"] {
+    --theme-accent: #c45a32;
+    --theme-accent-soft: #fceee6;
+  }
+  #screen-result[data-doctype="준비물"] {
+    --theme-accent: #1f7a68;
+    --theme-accent-soft: #dff3ed;
+  }
+  #screen-result[data-doctype="정보전달"] {
+    --theme-accent: #2f5f94;
+    --theme-accent-soft: #e3eef8;
+  }
+  #screen-result[data-doctype="행사"] {
+    --theme-accent: #a83d66;
+    --theme-accent-soft: #f7e4ec;
+  }
+  /* 다크/고대비: soft는 어두운 면으로 — 밝은 ink가 연한 soft 위에 앉지 않게 */
+  @media (prefers-color-scheme: dark) {
+    #screen-result {
+      --theme-accent: #f0885f;
+      --theme-accent-soft: #3a291f;
+    }
+    #screen-result[data-doctype="신청"] {
+      --theme-accent: #c4a8f0;
+      --theme-accent-soft: #2a2240;
+    }
+    #screen-result[data-doctype="납부"] {
+      --theme-accent: #f0885f;
+      --theme-accent-soft: #3a291f;
+    }
+    #screen-result[data-doctype="준비물"] {
+      --theme-accent: #6dcfb8;
+      --theme-accent-soft: #1a332c;
+    }
+    #screen-result[data-doctype="정보전달"] {
+      --theme-accent: #8bb4e0;
+      --theme-accent-soft: #1e2a3a;
+    }
+    #screen-result[data-doctype="행사"] {
+      --theme-accent: #e895b4;
+      --theme-accent-soft: #3a1f2c;
+    }
+  }
+  body.contrast-high #screen-result {
+    --theme-accent: #e8906a;
+    --theme-accent-soft: #1a1210;
+  }
+  body.contrast-high #screen-result[data-doctype="신청"] {
+    --theme-accent: #d0b4ff;
+    --theme-accent-soft: #1a1228;
+  }
+  body.contrast-high #screen-result[data-doctype="납부"] {
+    --theme-accent: #e8906a;
+    --theme-accent-soft: #1a1210;
+  }
+  body.contrast-high #screen-result[data-doctype="준비물"] {
+    --theme-accent: #7fdcc4;
+    --theme-accent-soft: #0f221c;
+  }
+  body.contrast-high #screen-result[data-doctype="정보전달"] {
+    --theme-accent: #9ec0ea;
+    --theme-accent-soft: #101820;
+  }
+  body.contrast-high #screen-result[data-doctype="행사"] {
+    --theme-accent: #f0a8c4;
+    --theme-accent-soft: #201018;
+  }
+  .summary-dday { color: var(--theme-accent); }
+  .doc-type-badge {
+    background: var(--theme-accent-soft);
+    color: var(--theme-accent);
+    border: 1.5px solid var(--theme-accent);
+  }
+  .result-tab.active {
+    color: var(--theme-accent);
+    border-bottom-color: var(--theme-accent);
+  }
+  .save-image-btn {
+    color: var(--theme-accent);
+    background: var(--theme-accent-soft);
+    border-color: var(--theme-accent);
+  }
+
+  /* H-3: 카드 스태거 */
+  @keyframes card-rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .result-panel.active .stagger-in {
+    animation: card-rise .35s ease both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .result-panel.active .stagger-in { animation: none; }
+    .summary-dday { animation: none; }
+  }
+
+  .error-wrap { text-align: center; padding: 90px 20px 40px; }
+  .error-icon {
+    width: 64px; height: 64px; margin: 0 auto 18px; color: var(--primary);
+  }
+  .error-icon svg { width: 100%; height: 100%; display: block; }
+  .error-msg { color: var(--text); font-size: 16px; font-weight: 600; margin: 0 0 24px; line-height: 1.5; }
+  .error-wrap .btn { max-width: 280px; margin: 0 auto; }
+
+  /* ---------- Result ticket ---------- */
+  .ticket {
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    margin-top: 8px;
+    padding: 8px 16px 20px;
+    /* 티켓 상단 절취선 느낌 */
+    background-image: radial-gradient(circle at 0 0, var(--bg) 8px, transparent 9px),
+                      radial-gradient(circle at 100% 0, var(--bg) 8px, transparent 9px);
+    background-size: 100% 16px; background-repeat: no-repeat; background-position: top;
+    padding-top: 20px;
+  }
+  .doc-title {
+    font-size: 12px; font-weight: 700; color: var(--text-sub);
+    letter-spacing: .02em; padding: 4px 0 12px; line-height: 1.4;
+    word-break: break-word;
+    border-bottom: 1px dashed var(--rule);
+  }
+  .lang-fallback-notice {
+    display: none; font-size: 12.5px; font-weight: 700; color: var(--warn);
+    border-left: 3px solid var(--warn); padding: 8px 10px; margin: 12px 0 0;
+    background: var(--warn-soft); line-height: 1.4;
+  }
+
+  /* 요약 — 마감이 압도적으로 큼 */
+  .summary-block { padding: 20px 0 8px; border-bottom: 1px solid var(--rule); margin-bottom: 4px; }
+  .summary-block:empty { display: none; }
+  .summary-line { margin-bottom: 8px; }
+  .summary-line:last-child { margin-bottom: 0; }
+  .summary-line.deadline { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .summary-dday {
+    font-family: var(--font-display);
+    font-size: clamp(52px, 14vw, 68px); font-weight: 900;
+    letter-spacing: -.04em; line-height: .9; color: var(--warm);
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+    animation: stamp-in .45s cubic-bezier(.2,.9,.3,1);
+  }
+  .summary-dday.over { font-size: clamp(22px, 6vw, 28px); letter-spacing: 0; }
+  .summary-deadline-date {
+    font-size: 14px; color: var(--text-sub); font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .summary-emoji { font-size: .8em; margin-right: 6px; }
+  .summary-line.headline .summary-emoji { font-size: 15px; }
+  .summary-line.amount {
+    font-family: var(--font-display);
+    font-size: 28px; font-weight: 800; color: var(--ink);
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+  }
+  .summary-line.headline { font-size: 15px; color: var(--ink); font-weight: 600; }
+  .summary-head-row {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  }
+  .summary-head-row .summary-line.headline { flex: 1; }
+  .speak-btn {
+    flex-shrink: 0; width: 44px; height: 44px; border-radius: 6px;
+    border: 1px solid var(--rule); background: transparent; color: var(--text);
+    font-size: 16px; cursor: pointer; display: none; align-items: center; justify-content: center;
+    padding: 0;
+  }
+  .speak-btn .ico { width: 18px; height: 18px; display: inline-flex; }
+  .speak-btn .ico svg {
+    width: 100%; height: 100%;
+    stroke: currentColor; fill: none;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .speak-btn .ico svg .spk-fill { fill: currentColor; stroke: none; }
+  .speak-btn.show { display: inline-flex; }
+  .speak-btn.speaking { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  .privacy-notice {
+    display: none; align-items: center; gap: 8px; cursor: pointer;
+    font-size: 13px; font-weight: 600; color: var(--text-sub);
+    padding: 12px 0; margin: 0; min-height: 44px;
+    border-bottom: 1px dashed var(--rule);
+  }
+  .privacy-notice .chev { margin-left: auto; transition: transform .25s; }
+  .privacy-notice.open .chev { transform: rotate(180deg); }
+  .privacy-detail {
+    max-height: 0; overflow: hidden; transition: max-height .25s ease;
+    font-size: 12.5px; color: var(--text-sub);
+  }
+  .privacy-detail .inner { padding: 4px 0 12px; }
+
+  /* 섹션 = 카드 크롬 제거, 구분선만 */
+  .card {
+    background: transparent; border: none; border-radius: 0;
+    box-shadow: none; margin: 0;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--rule);
+    overflow: visible;
+  }
+  .card-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 0 12px; font-weight: 800; font-size: 15px;
+    font-family: var(--font-display); letter-spacing: -.01em;
+    color: var(--text);
+  }
+  .card-head .head-emoji { font-size: 18px; line-height: 1; }
+  .card-body { padding: 0; }
+
+  .empty-banner {
+    padding: 18px 0; margin: 0; border-bottom: 1px dashed var(--rule);
+    text-align: left; color: var(--text-sub); font-size: 14.5px;
+  }
+
+  /* Todo */
+  .card.todo .card-head { color: var(--primary); }
+  .card.todo .card-head .sec-mark { background: var(--primary); }
+  .todo-item {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 14px 0; border-bottom: 1px dashed var(--rule);
+    min-height: 44px;
+  }
+  .todo-item:last-child { border-bottom: none; }
+  .chk {
+    flex-shrink: 0; width: 28px; height: 28px; border-radius: 2px;
+    border: 2px solid var(--rule); background: transparent;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; margin-top: 2px; transition: .15s; font-size: 14px; color: #fff;
+  }
+  .chk .ico { width: 14px; height: 14px; color: #fff; opacity: 0; }
+  .chk .ico svg { stroke: currentColor; }
+  .chk.done { background: var(--success); border-color: var(--success); }
+  .chk.done .ico { opacity: 1; }
+  .todo-text { flex: 1; min-width: 0; }
+  .todo-title { font-size: 16px; font-weight: 700; color: var(--ink); }
+  .todo-item.checked .todo-title { text-decoration: line-through; color: var(--text-sub); }
+  .todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+  .todo-due {
+    display: inline-block; font-size: 12.5px; font-weight: 800;
+    padding: 4px 0; color: var(--primary);
+    font-variant-numeric: tabular-nums; border-bottom: 2px solid var(--primary);
+  }
+  .todo-due.soon { color: var(--warn); border-bottom-color: var(--warn); }
+  .todo-confidence {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 12px; font-weight: 700; color: var(--warn);
+  }
+  .cal-btn {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
+    font-size: 13.5px; font-weight: 700; color: var(--accent);
+    background: transparent; border: 1.5px solid var(--accent);
+    padding: 10px 14px; min-height: 44px; border-radius: 6px; cursor: pointer; font-family: inherit;
+  }
+  .save-image-row { margin: 12px 0 4px; }
+  .save-image-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; min-height: 44px; padding: 10px 16px;
+    font-size: 14.5px; font-weight: 700; font-family: inherit; cursor: pointer;
+    color: var(--accent); background: var(--accent-soft);
+    border: 1.5px solid var(--accent); border-radius: 8px;
+  }
+  .save-image-btn:active { opacity: 0.85; }
+  .save-image-btn:disabled { opacity: 0.55; cursor: wait; }
+
+  /* Warning — paper 배경 + 왼쪽 룰 (soft 틴트로 본문이 흐려지지 않게) */
+  .card.warning {
+    padding: 16px 16px 12px; border: 1.5px solid var(--rule); border-left: 4px solid var(--warn);
+    border-radius: 10px; background: var(--paper);
+    margin: 12px 0;
+  }
+  .card.warning .card-head { color: var(--warn); }
+  .card.warning .card-head .sec-mark { background: var(--warn); }
+
+  /* Money — 흰 카드 + 진한 액센트 보더 (옅은 soft 배경으로 금액이 흐려지지 않게) */
+  .card.money {
+    padding: 16px; border: 1.5px solid var(--rule); border-radius: 10px;
+    border-left: 4px solid var(--primary);
+    background: var(--paper); margin: 12px 0;
+  }
+  .card.money .card-head { color: var(--primary); font-weight: 800; }
+  .warn-item {
+    display: block; padding: 10px 0 10px 0;
+    font-size: 14.5px; border-bottom: 1px dashed var(--rule);
+    line-height: 1.45; color: var(--text);
+  }
+  .warn-item:last-child { border-bottom: none; }
+  .warn-item .warn-dot { display: none; }
+  .warn-item.high {
+    color: var(--warn); font-weight: 700;
+    border-left: 2px solid var(--warn); padding-left: 10px;
+  }
+
+  /* Supply */
+  .supply-item {
+    display: flex; align-items: center; gap: 14px; padding: 12px 0;
+    border-bottom: 1px dashed var(--rule); min-height: 44px;
+  }
+  .supply-item:last-child { border-bottom: none; }
+  .supply-item.checked .supply-name { text-decoration: line-through; color: var(--text-sub); }
+  .supply-name { flex: 1; font-size: 15px; color: var(--text); }
+  .chk.sm { width: 26px; height: 26px; border-radius: 2px; font-size: 13px; }
+
+  /* Payment — 합계 금액은 항상 진한 ink */
+  .pay-highlight {
+    background: transparent; border-radius: 0; padding: 0 0 12px;
+    margin-bottom: 4px; border-bottom: 1px solid var(--rule);
+  }
+  .pay-single-label {
+    font-size: 12px; color: var(--ink-muted); margin-bottom: 4px;
+    letter-spacing: .06em; text-transform: uppercase; font-weight: 800;
+  }
+  .pay-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .pay-amount {
+    font-family: var(--font-display);
+    font-size: 34px; font-weight: 800; letter-spacing: -.02em;
+    color: var(--ink);
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .pay-method {
+    font-size: 12.5px; font-weight: 700; padding: 0;
+    background: none; color: var(--ink-muted); border: none;
+  }
+  .pay-items { margin-bottom: 8px; }
+  .pay-item {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    padding: 10px 0; border-bottom: 1px dashed var(--rule);
+  }
+  .pay-item:last-child { border-bottom: none; }
+  .pay-item-label { font-size: 14.5px; color: var(--ink); font-weight: 600; }
+  .pay-item-amount {
+    font-size: 15px; font-weight: 800; color: var(--ink);
+    white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .pay-note { font-size: 13px; color: var(--ink-muted); margin: 8px 0; font-weight: 600; }
+  .pay-detail { margin-top: 10px; font-size: 14.5px; color: var(--ink-muted); }
+  .pay-detail b { color: var(--ink); }
+  .copy-btn {
+    margin-top: 12px; font-size: 13.5px; font-weight: 700; color: var(--ink);
+    background: var(--paper); border: 1.5px solid var(--ink-muted);
+    padding: 10px 14px; min-height: 44px; border-radius: 6px; cursor: pointer; font-family: inherit;
+  }
+
+  /* Glossary — 용어/설명 대비 강화 */
+  .gloss-intro { font-size: 13.5px; color: var(--ink-muted); margin: 0 0 10px; font-weight: 600; }
+  .gloss-item { padding: 12px 0; border-bottom: 1px dashed var(--rule); }
+  .gloss-item:last-child { border-bottom: none; }
+  .gloss-term {
+    display: inline-flex; align-items: baseline; gap: 8px;
+    font-size: 15.5px; font-weight: 800; color: var(--ink);
+  }
+  .gloss-term .ko {
+    font-size: 12px; font-weight: 700; color: var(--ink-muted);
+    background: none; padding: 0; border-bottom: 1px solid var(--rule);
+  }
+  .gloss-def { font-size: 14.5px; color: var(--ink); margin-top: 5px; line-height: 1.45; }
+  .gloss-tip { font-size: 13px; color: var(--ink-muted); margin-top: 6px; display: flex; gap: 6px; font-weight: 600; }
+  .gloss-tip b { color: var(--warn); }
+
+  .card.note { border-bottom-style: dashed; }
+  .card.note .card-head { color: var(--ink-muted); }
+  .card.note .card-head .sec-mark { background: var(--rule); }
+  .note-item {
+    font-size: 14px; color: var(--ink); padding: 8px 0;
+    border-bottom: 1px dashed var(--rule); font-weight: 500;
+  }
+  .note-item:last-child { border-bottom: none; }
+
+  /* Translation */
+  .collapse-head {
+    display: flex; align-items: center; gap: 9px; width: 100%; min-height: 52px;
+    padding: 4px 0; font-weight: 800; font-size: 12px;
+    font-family: var(--font-display); letter-spacing: .14em; text-transform: uppercase;
+    background: none; border: none; color: var(--ink-muted);
+    cursor: pointer; text-align: left;
+  }
+  .collapse-head .chev { margin-left: auto; transition: transform .25s; color: var(--text-sub); flex-shrink: 0; }
+  .collapse-head .speak-btn.show { margin-left: auto; }
+  .collapse-head .speak-btn.show ~ .chev { margin-left: 0; }
+  .collapse-head.open .chev { transform: rotate(180deg); }
+  .collapse-body { max-height: 0; overflow: hidden; transition: max-height .3s ease; }
+  .collapse-inner { padding: 0 0 8px; }
+  .trans-block { margin-bottom: 16px; }
+  .trans-block:last-child { margin-bottom: 0; }
+  .trans-orig { font-size: 13.5px; color: var(--ink-muted); margin-bottom: 4px; font-weight: 600; }
+  .trans-out { font-size: 15.5px; font-weight: 700; color: var(--ink); }
+
+  /* Reply — 그라데이션 제거, 액센트는 버튼에만 */
+  .card.reply {
+    background: transparent; border: none; color: var(--text);
+    border-bottom: none; padding-top: 20px;
+  }
+  .card.reply .card-head { color: var(--ink-muted); }
+  .card.reply .card-body { color: var(--ink); font-size: 14px; }
+  .reply-situations {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px;
+  }
+  .reply-sit-btn {
+    min-height: 48px; border-radius: 6px; border: 1.5px solid var(--rule);
+    cursor: pointer; background: transparent; color: var(--ink);
+    font-weight: 700; font-size: 13.5px; font-family: inherit; padding: 10px 8px;
+  }
+  .reply-sit-btn:active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  .reply-sit-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;
+  }
+  .reply-sit-opt {
+    min-height: 44px; border-radius: 6px; border: 1.5px solid var(--border);
+    background: var(--bg); color: var(--text); font-weight: 700; font-size: 13px;
+    font-family: inherit; cursor: pointer; padding: 10px 8px;
+  }
+  .reply-sit-opt.sel { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .reply-preview {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 14px; font-size: 15px; line-height: 1.55; min-height: 72px;
+    white-space: pre-wrap; word-break: break-word; margin-bottom: 8px;
+  }
+  .reply-meaning {
+    font-size: 13px; color: var(--text-sub); line-height: 1.45;
+    padding: 0 2px 12px; display: none;
+  }
+  .reply-meaning.show { display: block; }
+  .reply-meaning strong { color: var(--text); font-weight: 700; }
+  .reply-ask-box { display: none; margin-bottom: 12px; }
+  .reply-ask-box.show { display: block; }
+  .reply-ask-input {
+    width: 100%; min-height: 72px; border-radius: 6px; border: 1.5px solid var(--border);
+    background: var(--bg); color: var(--text); padding: 12px; font-size: 14px;
+    font-family: inherit; resize: vertical; box-sizing: border-box;
+  }
+  .reply-ask-box .btn { margin-top: 8px; min-height: 44px; }
+
+  .retake {
+    display: block; margin: 20px auto 0; font-size: 14px; font-weight: 700;
+    color: var(--accent); background: none; border: none; cursor: pointer;
+    padding: 12px; min-height: 44px; font-family: inherit;
+  }
+
+  /* Toast / Sheet */
+  .toast {
+    position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 6px;
+    font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none;
+    transition: .3s; z-index: 100;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* 직접 입력 UI 번역 진행 — 화면 반영 완료까지 유지 */
+  .translate-overlay {
+    position: fixed; inset: 0; z-index: 180;
+    background: rgba(51, 39, 30, .45); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .translate-overlay.show { display: flex; }
+  .translate-card {
+    width: 100%; max-width: 320px; background: var(--paper); color: var(--text);
+    border-radius: 14px; padding: 22px 20px 18px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.18); border: 1px solid var(--rule);
+  }
+  .translate-card .tl-title {
+    font-size: 16px; font-weight: 800; margin: 0 0 6px; text-align: center;
+  }
+  .translate-card .tl-sub {
+    font-size: 13px; color: var(--text-sub); font-weight: 600;
+    margin: 0 0 14px; text-align: center;
+  }
+  .translate-bar {
+    height: 10px; border-radius: 999px; background: var(--rule); overflow: hidden;
+  }
+  .translate-bar > i {
+    display: block; height: 100%; width: 0%; border-radius: inherit;
+    background: var(--primary); transition: width .2s ease;
+  }
+  .translate-pct {
+    margin-top: 10px; font-size: 13px; font-weight: 800; text-align: center;
+    font-variant-numeric: tabular-nums; color: var(--primary);
+  }
+
+  .sheet-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 90;
+    opacity: 0; pointer-events: none; transition: .25s;
+  }
+  .sheet-overlay.show { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 91;
+    max-width: 480px; margin: 0 auto;
+    background: var(--paper); border-radius: 12px 12px 0 0;
+    padding: 8px 18px calc(14px + env(safe-area-inset-bottom));
+    transform: translateY(100%); transition: transform .3s cubic-bezier(.3,.9,.3,1);
+  }
+  .sheet.show { transform: translateY(0); }
+  .sheet .grip { width: 36px; height: 4px; border-radius: 999px; background: var(--rule);
+    margin: 2px auto 8px; }
+  .sheet h3 { margin: 0 0 2px; font-size: 16px; }
+  .sheet .sub { color: var(--text-sub); font-size: 12px; margin: 0 0 6px; }
+  .sheet-lang-opt {
+    display: flex; align-items: center; gap: 10px; padding: 6px 4px; min-height: 34px;
+    border-bottom: 1px solid var(--border); cursor: pointer; font-size: 14px; font-weight: 600;
+  }
+  .sheet-lang-opt .flag { font-size: 17px; }
+  .sheet-lang-opt .flag-img { flex-shrink: 0; }
+  .sheet-lang-opt .tick { margin-left: auto; color: var(--primary); font-weight: 800; opacity: 0; flex-shrink: 0; }
+  .sheet-lang-opt.sel .tick { opacity: 1; }
+
+  .lang-custom-trigger {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 36px;
+    margin-top: 6px; border-radius: 6px; cursor: pointer;
+    background: var(--primary-soft); color: var(--primary);
+    font-size: 13.5px; font-weight: 700;
+  }
+  .lang-custom-trigger .flag { font-size: 16px; }
+  .lang-custom-trigger .chev { margin-left: auto; transition: transform .25s; flex-shrink: 0; }
+  .lang-custom-trigger.open .chev { transform: rotate(180deg); }
+  .lang-custom-body { max-height: 0; overflow: hidden; transition: max-height .25s ease; }
+  .lang-custom { display: flex; gap: 8px; padding-top: 8px; }
+  .lang-custom-input {
+    flex: 1; min-width: 0; min-height: 36px; border-radius: 6px;
+    border: 1.5px solid var(--border); background: var(--bg); color: var(--text);
+    padding: 0 12px; font-size: 13.5px; font-family: inherit;
+  }
+  .lang-custom-btn { width: auto; min-height: 36px; padding: 0 16px; flex-shrink: 0; }
+</style>
+</head>
+<body data-screen="capture">
+<div class="app">
+  <div class="topbar" id="topbar">
+    <span class="logo" aria-hidden="true"></span>
+    <h1 id="appTitle">푸리</h1>
+    <button type="button" class="install-btn" id="btnInstallTop" onclick="promptPwaInstall()">앱 설치</button>
+    <div class="a11y-controls" id="a11yControls" role="group" aria-label="Accessibility">
+      <button type="button" class="a11y-btn" id="btnContrast" onclick="toggleContrast()" aria-label="High contrast" aria-pressed="false">◐</button>
+    </div>
+    <button class="lang-pill" id="langPill" onclick="openLangSheet()">
+      <span id="langFlag">🇰🇷</span><span id="langName">한국어</span>
+    </button>
+  </div>
+
+  <!-- ============ SCREEN 1: CAPTURE ============ -->
+  <section class="screen active" id="screen-capture">
+    <div class="landing">
+      <div class="hero">
+        <div class="hero-flow" aria-hidden="true">
+          <span class="hero-flow-step">📸</span>
+          <span class="hero-flow-arrow">→</span>
+          <span class="hero-flow-step">📋</span>
+          <span class="hero-flow-arrow">→</span>
+          <span class="hero-flow-step">✅</span>
+        </div>
+        <h2 id="heroHeadline">학교에서 온 소식,<br>사진 한 장이면 끝</h2>
+        <p class="subcopy" id="heroSubcopy">무슨 내용인지, 뭘 하면 되는지 바로 알려드려요</p>
+      </div>
+
+      <div class="lang-grid-block">
+        <div class="lang-grid-label">
+          <span class="lang-grid-emoji" aria-hidden="true">🌐</span>
+          <span id="langGridLabel">어떤 언어로 알려드릴까요?</span>
+        </div>
+        <div class="lang-grid" id="captureLangGrid"></div>
+        <div class="lang-custom-extras" id="customLangExtras"></div>
+        <div class="lang-custom-row">
+          <button type="button" class="lang-type-btn" id="langTypeBtn" onclick="openCaptureCustom()">
+            <span class="type-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="3" y="6" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.75"/>
+                <path d="M7 15h2M11 15h6M7 10h.01M10 10h.01M13 10h.01M16 10h.01" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="type-text">
+              <span class="type-en">Type your language</span>
+              <span class="type-ko">직접 입력</span>
+            </span>
+          </button>
+          <div class="capture-custom" id="captureCustom">
+            <div class="capture-custom-row">
+              <input type="text" id="customLangInput" maxlength="30"
+                placeholder="e.g. Nepali, Burmese…">
+              <button class="btn btn-primary custom-apply" id="customLangApply" onclick="submitCustomLang('capture')">Apply</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="install-banner" id="installBanner">
+        <p id="installBannerText">홈 화면에 두면 더 빠르게 열 수 있어요</p>
+        <button type="button" class="install-btn" id="btnInstallBanner" onclick="promptPwaInstall()">앱 설치</button>
+      </div>
+
+      <div class="capture-box">
+        <div class="capture-empty" id="captureEmpty">
+          <!-- 앱 고유: 빈 캡처 상태 — 카메라 프레임 + 안내문 실루엣 -->
+          <div class="capture-empty-art" aria-hidden="true">
+            <svg viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="10" y="16" width="52" height="40" rx="4" stroke="currentColor" stroke-width="1.75"/>
+              <path d="M10 28h52" stroke="currentColor" stroke-width="1.75"/>
+              <circle cx="36" cy="42" r="9" stroke="currentColor" stroke-width="1.75"/>
+              <circle cx="36" cy="42" r="4" stroke="currentColor" stroke-width="1.75"/>
+              <path d="M26 16l3-6h14l3 6" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <p class="hint">사진을 올려주세요</p>
+          <button class="btn btn-primary" id="btnCamera" onclick="pickCamera()">
+            <span class="ico" data-icon="camera"></span>사진 찍기
+          </button>
+          <button class="btn btn-ghost" id="btnAlbum" onclick="pickAlbum()">앨범에서 선택</button>
+        </div>
+        <input type="file" accept="image/*" capture="environment" class="hidden-input" id="camInput" onchange="onFile(event)">
+        <input type="file" accept="image/*" multiple class="hidden-input" id="albumInput" onchange="onFile(event)">
+        <div class="thumb-row" id="thumbRow"></div>
+        <p class="photo-hint" id="photoHint"></p>
+        <div class="capture-actions" id="captureActions">
+          <button class="btn btn-primary" id="btnAnalyze" onclick="runAnalysis()">이 사진으로 분석하기</button>
+          <button class="btn btn-ghost" id="btnAddMore" onclick="openAddPhotoSheet()">사진 더 추가</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN 2: LOADING ============ -->
+  <section class="screen" id="screen-loading">
+    <div class="loading-wrap">
+      <div class="spinner"></div>
+      <p id="loadingMsg">📖 안내문을 읽고 있어요…</p>
+      <div class="loading-steps" id="loadingSteps">
+        <span data-i="0">🔍 글자 인식 중</span>
+        <span data-i="1">🌐 번역 중</span>
+        <span data-i="2">✅ 할 일 정리 중</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SCREEN 3: RESULT ============ -->
+  <section class="screen" id="screen-result">
+    <div class="ticket">
+      <div class="orig-strip" id="origStrip"></div>
+      <div class="doc-title" id="docTitleDisplay"></div>
+      <div class="lang-fallback-notice" id="langFallbackNotice"></div>
+      <div class="summary-block" id="summaryBlock"></div>
+      <div class="save-image-row">
+        <button type="button" class="save-image-btn" id="btnSaveImage" onclick="saveResultAsImage()">요약 이미지 저장</button>
+      </div>
+
+      <div class="result-tabs" role="tablist">
+        <button type="button" class="result-tab active" role="tab" id="tabBtnGlance"
+          aria-selected="true" aria-controls="panelGlance" onclick="switchResultTab('glance')">한눈에 보기</button>
+        <button type="button" class="result-tab" role="tab" id="tabBtnDetail"
+          aria-selected="false" aria-controls="panelDetail" onclick="switchResultTab('detail')">자세히 보기</button>
+      </div>
+
+      <div class="result-panel active" id="panelGlance" role="tabpanel" aria-labelledby="tabBtnGlance">
+        <div id="blocksGlance"></div>
+      </div>
+
+      <div class="result-panel" id="panelDetail" role="tabpanel" aria-labelledby="tabBtnDetail">
+        <div class="privacy-notice" id="privacyNotice" onclick="togglePrivacyDetail()">
+          <span id="privacyNoticeText">개인정보는 화면에서 가렸어요</span>
+          <span class="chev">▾</span>
+        </div>
+        <div class="privacy-detail" id="privacyDetail"></div>
+        <div id="blocksDetail"></div>
+        <div class="card" id="transCard">
+          <div class="collapse-head" id="transHead" onclick="toggleTrans()" role="button" tabindex="0">
+            <span class="head-emoji" aria-hidden="true">🌐</span>
+            <span id="transTitle">전체 번역</span>
+            <button type="button" class="speak-btn" id="transSpeakBtn" onclick="event.stopPropagation(); speakTranslation()" aria-label="번역 읽어주기"></button>
+            <span class="chev">▾</span>
+          </div>
+          <div class="collapse-body" id="transBody">
+            <div class="collapse-inner" id="transInner"></div>
+          </div>
+        </div>
+        <div class="card reply" id="replyCard">
+          <div class="card-head"><span class="head-emoji" aria-hidden="true">💬</span> <span id="replyCardTitle">선생님께 답장</span></div>
+          <div class="card-body">
+            <span id="replyCardIntro">상황에 맞는 한국어 답장을 골라 복사해 보내세요.</span>
+            <div class="reply-situations">
+              <button class="reply-sit-btn" id="replyBtnAttend" onclick="openReplySheet('attend')">✅ 참가할게요</button>
+              <button class="reply-sit-btn" id="replyBtnDecline" onclick="openReplySheet('decline')">❌ 못 가요</button>
+              <button class="reply-sit-btn" id="replyBtnPaid" onclick="openReplySheet('paid')">💰 납부했어요</button>
+              <button class="reply-sit-btn" id="replyBtnAsk" onclick="openReplySheet('ask')">❓ 질문 있어요</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="retake" id="btnRetake" onclick="reset()">다른 안내문 스캔하기</button>
+  </section>
+
+  <!-- ============ SCREEN 4: ERROR ============ -->
+  <section class="screen" id="screen-error">
+    <div class="error-wrap">
+      <div class="error-icon" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="12" y="10" width="40" height="44" rx="3" stroke="currentColor" stroke-width="1.75"/>
+          <path d="M22 24h20M22 32h14M22 40h17" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          <circle cx="46" cy="46" r="12" fill="var(--bg)" stroke="currentColor" stroke-width="1.75"/>
+          <path d="M46 40v8M46 52.5v.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <p class="error-msg" id="errorMessage">분석에 실패했어요. 다시 시도해주세요.</p>
+      <button class="btn btn-primary" id="btnErrorRetry" onclick="reset()">다시 찍기</button>
+    </div>
+  </section>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- 직접 입력 언어 UI 번역 진행 -->
+<div class="translate-overlay" id="translateOverlay" aria-live="polite" aria-busy="true">
+  <div class="translate-card">
+    <p class="tl-title" id="translateTitle">Translating…</p>
+    <p class="tl-sub" id="translateSub">Please wait</p>
+    <div class="translate-bar" aria-hidden="true"><i id="translateBarFill"></i></div>
+    <div class="translate-pct" id="translatePct">0%</div>
+  </div>
+</div>
+
+<!-- 원본 사진 전체화면 뷰어 -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox(event)">
+  <button type="button" class="lb-close" onclick="closeLightbox(event, true)" aria-label="닫기">✕</button>
+  <img id="lightboxImg" alt="원본 안내문">
+  <div class="lb-nav" id="lightboxNav">
+    <button type="button" onclick="event.stopPropagation(); lightboxStep(-1)">‹</button>
+    <button type="button" onclick="event.stopPropagation(); lightboxStep(1)">›</button>
+  </div>
+</div>
+
+<!-- Sheet overlay -->
+<div class="sheet-overlay" id="overlay" onclick="closeSheets()"></div>
+
+<!-- 사진 더 추가: 카메라 vs 앨범 선택 -->
+<div class="sheet" id="addPhotoSheet">
+  <div class="grip"></div>
+  <h3 id="addPhotoTitle">사진 더 추가</h3>
+  <p class="sub" id="addPhotoSub">카메라로 찍거나 앨범에서 고르세요</p>
+  <button class="btn btn-primary" id="addPhotoCam" onclick="closeSheets(); pickCamera()">
+    <span class="ico" data-icon="camera"></span>사진 찍기
+  </button>
+  <button class="btn btn-ghost" id="addPhotoAlbum" onclick="closeSheets(); pickAlbum()" style="margin-top:8px">앨범에서 선택</button>
+</div>
+
+<!-- Reply sheet -->
+<div class="sheet" id="replySheet">
+  <div class="grip"></div>
+  <h3 id="replySheetTitle">선생님께 답장</h3>
+  <p class="sub" id="replySheetSub">상황을 고르면 한국어 답장이 나와요. 복사해서 문자·카톡으로 보내세요.</p>
+
+  <div class="reply-sit-grid">
+    <button class="reply-sit-opt" data-sit="attend" id="replyOptAttend" onclick="selectReplySituation('attend')">✅ 참가할게요</button>
+    <button class="reply-sit-opt" data-sit="decline" id="replyOptDecline" onclick="selectReplySituation('decline')">❌ 못 가요</button>
+    <button class="reply-sit-opt" data-sit="paid" id="replyOptPaid" onclick="selectReplySituation('paid')">💰 납부했어요</button>
+    <button class="reply-sit-opt" data-sit="ask" id="replyOptAsk" onclick="selectReplySituation('ask')">❓ 질문 있어요</button>
+  </div>
+
+  <!-- 질문 있어요: 부모 언어로 입력 → /api/reply로 한국어 변환 (Gemini) -->
+  <div class="reply-ask-box" id="replyAskBox">
+    <textarea id="replyAskInput" class="reply-ask-input" maxlength="500"
+      placeholder="궁금한 점을 내 언어로 적어주세요"></textarea>
+    <button class="btn btn-primary" id="btnMakeAskReply" onclick="makeAskReply()">한국어로 바꿔주세요</button>
+  </div>
+
+  <div class="reply-preview" id="replyPreview">상황을 골라주세요</div>
+  <div class="reply-meaning" id="replyMeaning"></div>
+  <button class="btn btn-primary" id="btnCopyReply" onclick="copyReply()"><span class="ico" id="copyReplyIco"></span><span id="replyCopyLabel">복사하기</span></button>
+</div>
+
+<!-- Language sheet -->
+<div class="sheet" id="langSheet">
+  <div class="grip"></div>
+  <h3>언어 선택</h3>
+  <p class="sub">결과를 보여줄 언어를 선택하세요.</p>
+  <div id="langSheetList"></div>
+
+  <!-- 목록에 없는 언어도 지원한다는 걸 놓치기 쉬워서, 다른 언어 항목과 똑같은 줄 높이의
+       탭 가능한 행으로 만들고 강조색을 줘서 "여기 하나 더 있다"는 게 바로 보이게 함 -->
+  <div class="lang-custom-trigger" id="langCustomTrigger" onclick="toggleCustomLangInput()">
+    <span class="flag">🌐</span>
+    <span id="langCustomTriggerLabel">여기 없는 언어면? 직접 입력하기</span>
+    <span class="chev" id="langCustomChev">▾</span>
+  </div>
+  <div class="lang-custom-body" id="langCustomBody">
+    <div class="lang-custom">
+      <input type="text" id="customLangInputSheet" class="lang-custom-input"
+        placeholder="언어 이름을 입력하세요 (예: Nepali, Kiswahili)" maxlength="30">
+      <button class="btn btn-primary lang-custom-btn" onclick="submitCustomLang('sheet')">적용</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   LANGUAGES + MAIN UI i18n
+   ========================================================= */
+/* 고정 9개 — 타일에는 국기 + 영어 이름만 (ISO 코드·원어 스크립트 미표시) */
+/* 고정 9개 — 국기 이미지(flagcdn) + 원어 이름. Windows에서 국기 이모지가
+   두 글자 코드(VN/KR)로만 보이는 문제가 있어 img를 쓴다. */
+const LANGS = [
+  { code: 'vi', flag: '🇻🇳', flagCc: 'vn', name: 'Tiếng Việt' },
+  { code: 'zh-CN', flag: '🇨🇳', flagCc: 'cn', name: '简体中文' },
+  { code: 'zh-TW', flag: '🇹🇼', flagCc: 'tw', name: '繁體中文' },
+  { code: 'km', flag: '🇰🇭', flagCc: 'kh', name: 'ភាសាខ្មែរ' },
+  { code: 'mn', flag: '🇲🇳', flagCc: 'mn', name: 'Монгол' },
+  { code: 'th', flag: '🇹🇭', flagCc: 'th', name: 'ไทย' },
+  { code: 'ja', flag: '🇯🇵', flagCc: 'jp', name: '日本語' },
+  { code: 'en', flag: '🇺🇸', flagCc: 'us', name: 'English' },
+  { code: 'ko', flag: '🇰🇷', flagCc: 'kr', name: '한국어' },
+];
+
+const LS_LANG = 'puri.lang';
+const LS_CUSTOM = 'puri.customLangs';
+const LS_UI_CACHE = 'puri.uiCache';
+
+/** 언어 코드 → flagcdn 국가 코드 (커스텀/캐시 보강용) */
+const LANG_CODE_TO_FLAG_CC = {
+  ne: 'np', my: 'mm', sw: 'ke', uz: 'uz', ru: 'ru', tl: 'ph', id: 'id', ms: 'my',
+  ar: 'sa', hi: 'in', bn: 'bd', ur: 'pk', fa: 'ir', tr: 'tr', fr: 'fr', de: 'de',
+  es: 'es', pt: 'pt', it: 'it', pl: 'pl', uk: 'ua', ro: 'ro', si: 'lk', ta: 'in',
+  lo: 'la', kk: 'kz', ky: 'kg', ps: 'af', am: 'et', so: 'so', nl: 'nl', el: 'gr',
+  he: 'il', cs: 'cz', sv: 'se', fi: 'fi', no: 'no', da: 'dk', hu: 'hu', vi: 'vn',
+  ko: 'kr', ja: 'jp', en: 'us', 'zh-CN': 'cn', 'zh-TW': 'tw', th: 'th', km: 'kh', mn: 'mn',
+};
+
+function flagCcForLangCode(code) {
+  if (!code) return null;
+  const c = String(code).toLowerCase();
+  return LANG_CODE_TO_FLAG_CC[code] || LANG_CODE_TO_FLAG_CC[c] || LANG_CODE_TO_FLAG_CC[c.split('-')[0]] || null;
+}
+
+let currentLang = 'ko';
+/** 커스텀 언어 코드(소문자 이름) → UI 묶음 */
+let customUiCache = {};
+/** [{ code, label, flag }] localStorage에서 복원 */
+let customLangs = [];
+
+/* Localized labels for the glossary card — 아래 UI에 glossTitle/Intro로 병합 */
+const GLOSS_UI = {
+  ko: { title: '이 단어, 낯설죠?', intro: '한국 학교에서만 쓰는 단어를 쉽게 풀어드려요.' },
+  en: { title: 'Unfamiliar words?', intro: "Korean school terms that don't exist in your country, explained." },
+  vi: { title: 'Từ ngữ lạ?', intro: 'Giải thích các từ chỉ có ở trường học Hàn Quốc.' },
+  'zh-CN': { title: '看不懂的词？', intro: '解释韩国学校特有的词汇。' },
+  'zh-TW': { title: '看不懂的詞？', intro: '解釋韓國學校特有的詞彙。' },
+  km: { title: 'ពាក្យចម្លែក?', intro: 'ពន្យល់ពាក្យដែលមានតែនៅសាលារៀនកូរ៉េ។' },
+  mn: { title: 'Танил бус үг үү?', intro: 'Зөвхөн Солонгосын сургуульд хэрэглэгддэг үгсийг тайлбарлана.' },
+  ja: { title: 'なじみのない言葉？', intro: '韓国の学校特有の言葉をわかりやすく説明します。' },
+  th: { title: 'คำที่ไม่คุ้น?', intro: 'อธิบายคำเฉพาะของโรงเรียนเกาหลี' },
+};
+
+/* 영어 기준 UI — MyMemory 번역 원문과 동일 키 (캡처+로딩+결과 크롬) */
+const UI_EN = {
+  headline1: 'School news,',
+  headline2: 'done with one photo',
+  subcopy: "We'll tell you what it says and what to do",
+  langLabel: 'Which language should we use?',
+  emptyHint: 'Add a photo',
+  btnCamera: 'Take a photo',
+  btnAlbum: 'Choose from album',
+  btnAnalyze: 'Analyze these photos',
+  btnAddMore: 'Add another photo',
+  addMoreTitle: 'Add another photo',
+  addMoreSub: 'Take a photo or choose from album',
+  photoHint: '{n}/3',
+  customPlaceholder: 'e.g. Nepali, Burmese…',
+  customApply: 'Apply',
+  typeLangNeedName: 'Please enter a language name',
+  typeLangLoading: 'Translating the screen…',
+  loadingMsg: '📖 Reading the notice…',
+  loadingSlow: '🙏 Just a little longer…',
+  loadingStep0: '🔍 Reading text',
+  loadingStep1: '🌐 Translating',
+  loadingStep2: '✅ Listing to-dos',
+  cardTodo: 'To-do',
+  cardWarning: 'Warnings',
+  cardMoney: 'Fees',
+  cardSupply: 'What to bring',
+  cardNote: 'Notes',
+  emptyTodos: 'Nothing to do for this notice.',
+  privacyNotice: 'Personal info is hidden on screen',
+  privacyDetail: 'We hid content that looked like personal information.',
+  glossTitle: 'Unfamiliar words?',
+  glossIntro: "Korean school terms that don't exist in your country, explained.",
+  transTitle: 'Full translation',
+  replyTitle: 'Reply to teacher',
+  replyIntro: 'Pick a situation, copy the Korean message, and send it.',
+  replyAttend: 'I will attend',
+  replyDecline: "I can't go",
+  replyPaid: 'I paid',
+  replyAsk: 'I have a question',
+  replySheetSub: 'Pick a situation to get a Korean message. Copy and send via text or KakaoTalk.',
+  replyAskPlaceholder: 'Type your question in your language',
+  replyAskBtn: 'Make it Korean',
+  replyAskLoading: 'Making…',
+  replyAskHint: 'Type your question, then tap “Make it Korean”.',
+  replyAskConverting: 'Turning your question into Korean…',
+  replyPreviewHint: 'Pick a situation',
+  replyCopy: 'Copy',
+  replyNeedQuestion: 'Please write your question first',
+  replyFail: "Couldn't make a reply",
+  replyRetry: 'Please try again',
+  replyNone: "Couldn't make a reply for this situation",
+  replyMeaningLabel: 'This means:',
+  replyCopied: 'Reply copied',
+  replyNothingToCopy: 'Nothing to copy',
+  copyFail: 'Copy failed',
+  retake: 'Scan another notice',
+  errorFallback: 'Analysis failed. Please try again.',
+  errorRetry: 'Try again',
+  needPhotoFirst: 'Please add a photo first',
+  speakLabel: 'Read aloud',
+  dueUntil: 'Until {date}',
+  addToCalendar: 'Add to calendar',
+  totalLabel: 'Total',
+  needsConfirm: 'Needs check',
+  dateUnknown: 'Unknown',
+  wonSuffix: ' won',
+  copyAccount: 'Copy account number',
+  tipLabel: 'Tip',
+  overdue: 'Past due',
+  calNoInfo: 'No calendar info',
+  calSaved: 'Calendar file saved',
+  calEventTitle: 'Event',
+  accountNoInfo: 'No account info',
+  accountCopied: 'Account number copied',
+  saveImage: 'Save summary image',
+  saveImageSaving: 'Saving…',
+  saveImageSaved: 'Summary image saved',
+  saveImageFail: "Couldn't save the image",
+  saveImageEmpty: 'Nothing to save yet',
+  saveImageWatermark: 'Puri',
+  installApp: 'Install app',
+  installBanner: 'Add to your home screen for quicker access',
+  installDone: 'App installed',
+  installIosHint: 'Tap Share, then “Add to Home Screen”',
+  installUnavailable: 'Install is not available in this browser',
+  supplyProgress: '{done} of {total} done',
+  contrastToggle: 'High contrast',
+  contrastOn: 'High contrast on',
+  contrastOff: 'High contrast off',
+  docTypeApply: 'Application',
+  docTypePay: 'Payment',
+  docTypeSupply: 'Supplies',
+  docTypeInfo: 'Info',
+  docTypeEvent: 'Event',
+  tabGlance: 'At a glance',
+  tabDetail: 'Details',
+  tabGlanceEmpty: 'No urgent to-dos or warnings in this notice.',
+  tabDetailEmpty: 'No fees, supplies, or extra details here.',
+};
+
+/** 고정 9개 언어용 메인화면 정적 사전 */
+const UI = {
+  en: { ...UI_EN },
+  ko: {
+    headline1: '학교에서 온 소식,',
+    headline2: '사진 한 장이면 끝',
+    subcopy: '무슨 내용인지, 뭘 하면 되는지 바로 알려드려요',
+    langLabel: '어떤 언어로 알려드릴까요?',
+    emptyHint: '사진을 올려주세요',
+    btnCamera: '사진 찍기',
+    btnAlbum: '앨범에서 선택',
+    btnAnalyze: '이 사진으로 분석하기',
+    btnAddMore: '사진 더 추가',
+    addMoreTitle: '사진 더 추가',
+    addMoreSub: '카메라로 찍거나 앨범에서 고르세요',
+    photoHint: '{n}/3장',
+    customPlaceholder: '예: Nepali, Burmese…',
+    customApply: '적용',
+    typeLangNeedName: '언어 이름을 입력해주세요',
+    typeLangLoading: '화면을 번역하는 중…',
+    loadingMsg: '📖 안내문을 읽고 있어요…',
+    loadingSlow: '🙏 조금만 더 기다려주세요…',
+    loadingStep0: '🔍 글자 인식 중',
+    loadingStep1: '🌐 번역 중',
+    loadingStep2: '✅ 할 일 정리 중',
+    cardTodo: '해야 할 일',
+    cardWarning: '주의할 점',
+    cardMoney: '비용',
+    cardSupply: '준비물',
+    cardNote: '참고',
+    emptyTodos: '이 안내문에는 해야 할 일이 없어요.',
+    privacyNotice: '개인정보는 화면에서 가렸어요',
+    privacyDetail: '개인정보로 보이는 내용을 가렸어요.',
+    glossTitle: '이 단어, 낯설죠?',
+    glossIntro: '한국 학교에서만 쓰는 단어를 쉽게 풀어드려요.',
+    transTitle: '전체 번역',
+    replyTitle: '선생님께 답장',
+    replyIntro: '상황에 맞는 한국어 답장을 골라 복사해 보내세요.',
+    replyAttend: '참가할게요',
+    replyDecline: '못 가요',
+    replyPaid: '납부했어요',
+    replyAsk: '질문 있어요',
+    replySheetSub: '상황을 고르면 한국어 답장이 나와요. 복사해서 문자·카톡으로 보내세요.',
+    replyAskPlaceholder: '궁금한 점을 내 언어로 적어주세요',
+    replyAskBtn: '한국어로 바꿔주세요',
+    replyAskLoading: '만드는 중…',
+    replyAskHint: '질문을 적고 「한국어로 바꿔주세요」를 눌러주세요',
+    replyAskConverting: '질문을 한국어로 바꾸는 중…',
+    replyPreviewHint: '상황을 골라주세요',
+    replyCopy: '복사하기',
+    replyNeedQuestion: '질문을 먼저 적어주세요',
+    replyFail: '답장을 만들지 못했어요',
+    replyRetry: '다시 시도해주세요',
+    replyNone: '이 상황에 맞는 답장을 만들지 못했어요',
+    replyMeaningLabel: '이 뜻이에요:',
+    replyCopied: '답장을 복사했어요',
+    replyNothingToCopy: '복사할 답장이 없어요',
+    copyFail: '복사 실패',
+    retake: '다른 안내문 스캔하기',
+    errorFallback: '분석에 실패했어요. 다시 시도해주세요.',
+    errorRetry: '다시 찍기',
+    needPhotoFirst: '먼저 사진을 찍어주세요',
+    speakLabel: '읽어주기',
+    dueUntil: '{date}까지',
+    addToCalendar: '캘린더에 넣기',
+    totalLabel: '합계',
+    needsConfirm: '확인 필요',
+    dateUnknown: '미확인',
+    wonSuffix: '원',
+    copyAccount: '계좌번호 복사',
+    tipLabel: '팁',
+    overdue: '기한 지남',
+    calNoInfo: '캘린더 정보가 없어요',
+    calSaved: '캘린더 파일을 저장했어요',
+    calEventTitle: '일정',
+    accountNoInfo: '계좌 정보가 없어요',
+    accountCopied: '계좌번호를 복사했어요',
+    saveImage: '요약 이미지 저장',
+    saveImageSaving: '저장 중…',
+    saveImageSaved: '요약 이미지를 저장했어요',
+    saveImageFail: '이미지를 저장하지 못했어요',
+    saveImageEmpty: '저장할 내용이 없어요',
+    saveImageWatermark: '푸리',
+    installApp: '앱 설치',
+    installBanner: '홈 화면에 두면 더 빠르게 열 수 있어요',
+    installDone: '앱을 설치했어요',
+    installIosHint: '공유 버튼을 누른 뒤 「홈 화면에 추가」를 선택하세요',
+    installUnavailable: '이 브라우저에서는 설치할 수 없어요',
+    supplyProgress: '{total}개 중 {done}개 완료',
+    contrastToggle: '고대비',
+    contrastOn: '고대비 켜짐',
+    contrastOff: '고대비 꺼짐',
+    docTypeApply: '신청',
+    docTypePay: '납부',
+    docTypeSupply: '준비물',
+    docTypeInfo: '정보전달',
+    docTypeEvent: '행사',
+    tabGlance: '한눈에 보기',
+    tabDetail: '자세히 보기',
+    tabGlanceEmpty: '급히 할 일이나 주의사항이 없어요.',
+    tabDetailEmpty: '비용·준비물·추가 안내가 없어요.',
+  },
+  vi: {
+    headline1: 'Tin từ trường,',
+    headline2: 'chỉ cần một tấm ảnh',
+    subcopy: 'Chúng tôi nói rõ nội dung và việc cần làm',
+    langLabel: 'Bạn muốn dùng ngôn ngữ nào?',
+    emptyHint: 'Thêm ảnh',
+    btnCamera: 'Chụp ảnh',
+    btnAlbum: 'Chọn từ album',
+    btnAnalyze: 'Phân tích ảnh này',
+    btnAddMore: 'Thêm ảnh',
+    addMoreTitle: 'Thêm ảnh',
+    addMoreSub: 'Chụp ảnh hoặc chọn từ album',
+    photoHint: '{n}/3',
+    customPlaceholder: 'vd: Nepali, Burmese…',
+    customApply: 'Áp dụng',
+    typeLangNeedName: 'Vui lòng nhập tên ngôn ngữ',
+    typeLangLoading: 'Đang dịch màn hình…',
+    loadingMsg: '📖 Đang đọc thông báo…',
+    loadingSlow: '🙏 Xin chờ thêm một chút…',
+    loadingStep0: '🔍 Đọc chữ',
+    loadingStep1: '🌐 Dịch',
+    loadingStep2: '✅ Liệt kê việc cần làm',
+    cardTodo: 'Việc cần làm',
+    cardWarning: 'Lưu ý',
+    cardMoney: 'Chi phí',
+    cardSupply: 'Đồ cần mang',
+    cardNote: 'Ghi chú',
+    emptyTodos: 'Thông báo này không có việc cần làm.',
+    privacyNotice: 'Thông tin cá nhân đã được ẩn',
+    privacyDetail: 'Chúng tôi đã ẩn nội dung giống thông tin cá nhân.',
+    transTitle: 'Bản dịch đầy đủ',
+    replyTitle: 'Trả lời giáo viên',
+    replyIntro: 'Chọn tình huống, sao chép tin nhắn tiếng Hàn và gửi.',
+    replyAttend: 'Tôi sẽ tham gia',
+    replyDecline: 'Tôi không đi được',
+    replyPaid: 'Tôi đã nộp tiền',
+    replyAsk: 'Tôi có câu hỏi',
+    replySheetSub: 'Chọn tình huống để có tin nhắn tiếng Hàn. Sao chép rồi gửi SMS hoặc KakaoTalk.',
+    replyAskPlaceholder: 'Viết câu hỏi bằng ngôn ngữ của bạn',
+    replyAskBtn: 'Đổi sang tiếng Hàn',
+    replyAskLoading: 'Đang tạo…',
+    replyAskHint: 'Viết câu hỏi rồi nhấn「Đổi sang tiếng Hàn」.',
+    replyAskConverting: 'Đang đổi câu hỏi sang tiếng Hàn…',
+    replyPreviewHint: 'Chọn một tình huống',
+    replyCopy: 'Sao chép',
+    replyNeedQuestion: 'Hãy viết câu hỏi trước',
+    replyFail: 'Không tạo được trả lời',
+    replyRetry: 'Vui lòng thử lại',
+    replyNone: 'Không tạo được trả lời cho tình huống này',
+    replyMeaningLabel: 'Nghĩa là:',
+    replyCopied: 'Đã sao chép',
+    replyNothingToCopy: 'Không có gì để sao chép',
+    copyFail: 'Sao chép thất bại',
+    retake: 'Quét thông báo khác',
+    errorFallback: 'Phân tích thất bại. Vui lòng thử lại.',
+    errorRetry: 'Thử lại',
+    needPhotoFirst: 'Hãy thêm ảnh trước',
+    speakLabel: 'Đọc to',
+  },
+  'zh-CN': {
+    headline1: '学校的通知,',
+    headline2: '拍一张就够了',
+    subcopy: '马上告诉你写了什么、该做什么',
+    langLabel: '用哪种语言看结果？',
+    emptyHint: '请上传照片',
+    btnCamera: '拍照',
+    btnAlbum: '从相册选择',
+    btnAnalyze: '用这些照片分析',
+    btnAddMore: '再加一张',
+    addMoreTitle: '再加一张',
+    addMoreSub: '拍照或从相册选择',
+    photoHint: '{n}/3',
+    customPlaceholder: '例如：Nepali, Burmese…',
+    customApply: '应用',
+    typeLangNeedName: '请输入语言名称',
+    typeLangLoading: '正在翻译界面…',
+    loadingMsg: '📖 正在读取通知…',
+    loadingSlow: '🙏 请再稍等一下…',
+    loadingStep0: '🔍 识别文字',
+    loadingStep1: '🌐 翻译中',
+    loadingStep2: '✅ 整理待办',
+    cardTodo: '待办事项',
+    cardWarning: '注意事项',
+    cardMoney: '费用',
+    cardSupply: '需准备物品',
+    cardNote: '备注',
+    emptyTodos: '这份通知没有需要做的事。',
+    privacyNotice: '个人信息已在画面上隐藏',
+    privacyDetail: '我们隐藏了看起来像个人信息的内容。',
+    transTitle: '完整翻译',
+    replyTitle: '回复老师',
+    replyIntro: '选择情况，复制韩语留言并发送。',
+    replyAttend: '我会参加',
+    replyDecline: '我去不了',
+    replyPaid: '我已缴费',
+    replyAsk: '我有问题',
+    replySheetSub: '选择情况即可得到韩语留言。复制后用短信或KakaoTalk发送。',
+    replyAskPlaceholder: '用您的语言写下问题',
+    replyAskBtn: '改成韩语',
+    replyAskLoading: '生成中…',
+    replyAskHint: '写下问题后点击「改成韩语」。',
+    replyAskConverting: '正在把问题改成韩语…',
+    replyPreviewHint: '请选择情况',
+    replyCopy: '复制',
+    replyNeedQuestion: '请先写下问题',
+    replyFail: '未能生成回复',
+    replyRetry: '请再试一次',
+    replyNone: '未能生成对应情况的回复',
+    replyMeaningLabel: '意思是：',
+    replyCopied: '已复制回复',
+    replyNothingToCopy: '没有可复制的内容',
+    copyFail: '复制失败',
+    retake: '扫描另一份通知',
+    errorFallback: '分析失败，请再试一次。',
+    errorRetry: '重试',
+    needPhotoFirst: '请先添加照片',
+    speakLabel: '朗读',
+  },
+  'zh-TW': {
+    headline1: '學校的通知,',
+    headline2: '拍一張就夠了',
+    subcopy: '馬上告訴你寫了什麼、該做什麼',
+    langLabel: '用哪種語言看結果？',
+    emptyHint: '請上傳照片',
+    btnCamera: '拍照',
+    btnAlbum: '從相簿選擇',
+    btnAnalyze: '用這些照片分析',
+    btnAddMore: '再加一張',
+    addMoreTitle: '再加一張',
+    addMoreSub: '拍照或從相簿選擇',
+    photoHint: '{n}/3',
+    customPlaceholder: '例如：Nepali, Burmese…',
+    customApply: '套用',
+    typeLangNeedName: '請輸入語言名稱',
+    typeLangLoading: '正在翻譯介面…',
+    loadingMsg: '📖 正在讀取通知…',
+    loadingSlow: '🙏 請再稍等一下…',
+    loadingStep0: '🔍 辨識文字',
+    loadingStep1: '🌐 翻譯中',
+    loadingStep2: '✅ 整理待辦',
+    cardTodo: '待辦事項',
+    cardWarning: '注意事項',
+    cardMoney: '費用',
+    cardSupply: '需準備物品',
+    cardNote: '備註',
+    emptyTodos: '這份通知沒有需要做的事。',
+    privacyNotice: '個人資訊已在畫面上隱藏',
+    privacyDetail: '我們隱藏了看起來像個人資訊的內容。',
+    transTitle: '完整翻譯',
+    replyTitle: '回覆老師',
+    replyIntro: '選擇情況，複製韓語留言並傳送。',
+    replyAttend: '我會參加',
+    replyDecline: '我去不了',
+    replyPaid: '我已繳費',
+    replyAsk: '我有問題',
+    replySheetSub: '選擇情況即可得到韓語留言。複製後用簡訊或KakaoTalk傳送。',
+    replyAskPlaceholder: '用您的語言寫下問題',
+    replyAskBtn: '改成韓語',
+    replyAskLoading: '產生中…',
+    replyAskHint: '寫下問題後點「改成韓語」。',
+    replyAskConverting: '正在把問題改成韓語…',
+    replyPreviewHint: '請選擇情況',
+    replyCopy: '複製',
+    replyNeedQuestion: '請先寫下問題',
+    replyFail: '未能產生回覆',
+    replyRetry: '請再試一次',
+    replyNone: '未能產生對應情況的回覆',
+    replyMeaningLabel: '意思是：',
+    replyCopied: '已複製回覆',
+    replyNothingToCopy: '沒有可複製的內容',
+    copyFail: '複製失敗',
+    retake: '掃描另一份通知',
+    errorFallback: '分析失敗，請再試一次。',
+    errorRetry: '重試',
+    needPhotoFirst: '請先新增照片',
+    speakLabel: '朗讀',
+  },
+  ja: {
+    headline1: '学校からのお知らせ,',
+    headline2: '写真一枚で完了',
+    subcopy: '何が書いてあり、何をすればよいかすぐ分かります',
+    langLabel: 'どの言語で見ますか？',
+    emptyHint: '写真を追加',
+    btnCamera: '写真を撮る',
+    btnAlbum: 'アルバムから選ぶ',
+    btnAnalyze: 'この写真で分析する',
+    btnAddMore: '写真を追加',
+    addMoreTitle: '写真を追加',
+    addMoreSub: 'カメラで撮るかアルバムから選んでください',
+    photoHint: '{n}/3',
+    customPlaceholder: '例: Nepali, Burmese…',
+    customApply: '適用',
+    typeLangNeedName: '言語名を入力してください',
+    typeLangLoading: '画面を翻訳中…',
+    loadingMsg: '📖 お知らせを読んでいます…',
+    loadingSlow: '🙏 もう少しお待ちください…',
+    loadingStep0: '🔍 文字を読み取り中',
+    loadingStep1: '🌐 翻訳中',
+    loadingStep2: '✅ やること整理中',
+    cardTodo: 'やること',
+    cardWarning: '注意点',
+    cardMoney: '費用',
+    cardSupply: '持ち物',
+    cardNote: 'メモ',
+    emptyTodos: 'このお知らせにやることはありません。',
+    privacyNotice: '個人情報は画面で隠しています',
+    privacyDetail: '個人情報に見える内容を隠しました。',
+    transTitle: '全文翻訳',
+    replyTitle: '先生への返信',
+    replyIntro: '状況を選んで韓国語のメッセージをコピーして送ってください。',
+    replyAttend: '参加します',
+    replyDecline: '行けません',
+    replyPaid: '納入しました',
+    replyAsk: '質問があります',
+    replySheetSub: '状況を選ぶと韓国語の返信が出ます。コピーしてSMS・カカオトークで送ってください。',
+    replyAskPlaceholder: '質問を自分の言語で書いてください',
+    replyAskBtn: '韓国語にしてください',
+    replyAskLoading: '作成中…',
+    replyAskHint: '質問を書いて「韓国語にしてください」を押してください',
+    replyAskConverting: '質問を韓国語に変換中…',
+    replyPreviewHint: '状況を選んでください',
+    replyCopy: 'コピー',
+    replyNeedQuestion: '先に質問を書いてください',
+    replyFail: '返信を作れませんでした',
+    replyRetry: 'もう一度お試しください',
+    replyNone: 'この状況の返信を作れませんでした',
+    replyMeaningLabel: '意味：',
+    replyCopied: '返信をコピーしました',
+    replyNothingToCopy: 'コピーする返信がありません',
+    copyFail: 'コピー失敗',
+    retake: '別のお知らせをスキャン',
+    errorFallback: '分析に失敗しました。もう一度お試しください。',
+    errorRetry: '再試行',
+    needPhotoFirst: '先に写真を追加してください',
+    speakLabel: '読み上げ',
+  },
+  th: {
+    headline1: 'ข่าวจากโรงเรียน,',
+    headline2: 'แค่รูปเดียวก็พอ',
+    subcopy: 'บอกทันทีว่าเขียนอะไร และต้องทำอะไร',
+    langLabel: 'ต้องการภาษาไหน?',
+    emptyHint: 'เพิ่มรูป',
+    btnCamera: 'ถ่ายรูป',
+    btnAlbum: 'เลือกจากอัลบั้ม',
+    btnAnalyze: 'วิเคราะห์รูปเหล่านี้',
+    btnAddMore: 'เพิ่มรูป',
+    addMoreTitle: 'เพิ่มรูป',
+    addMoreSub: 'ถ่ายรูปหรือเลือกจากอัลบั้ม',
+    photoHint: '{n}/3',
+    customPlaceholder: 'เช่น Nepali, Burmese…',
+    customApply: 'ใช้',
+    typeLangNeedName: 'กรุณาใส่ชื่อภาษา',
+    typeLangLoading: 'กำลังแปลหน้าจอ…',
+    loadingMsg: '📖 กำลังอ่านประกาศ…',
+    loadingSlow: '🙏 รออีกนิดนะคะ…',
+    loadingStep0: '🔍 อ่านตัวอักษร',
+    loadingStep1: '🌐 แปล',
+    loadingStep2: '✅ จัดรายการสิ่งที่ต้องทำ',
+    cardTodo: 'สิ่งที่ต้องทำ',
+    cardWarning: 'ข้อควรระวัง',
+    cardMoney: 'ค่าใช้จ่าย',
+    cardSupply: 'ของที่ต้องเตรียม',
+    cardNote: 'หมายเหตุ',
+    emptyTodos: 'ประกาศนี้ไม่มีสิ่งที่ต้องทำ',
+    privacyNotice: 'ข้อมูลส่วนตัวถูกซ่อนบนหน้าจอแล้ว',
+    privacyDetail: 'เราซ่อนเนื้อหาที่ดูเหมือนข้อมูลส่วนตัวแล้ว',
+    transTitle: 'คำแปลเต็ม',
+    replyTitle: 'ตอบครู',
+    replyIntro: 'เลือกสถานการณ์ คัดลอกข้อความเกาหลี แล้วส่ง',
+    replyAttend: 'จะเข้าร่วม',
+    replyDecline: 'ไปไม่ได้',
+    replyPaid: 'ชำระแล้ว',
+    replyAsk: 'มีคำถาม',
+    replySheetSub: 'เลือกสถานการณ์เพื่อได้ข้อความเกาหลี คัดลอกแล้วส่งทาง SMS หรือ KakaoTalk',
+    replyAskPlaceholder: 'พิมพ์คำถามด้วยภาษาของคุณ',
+    replyAskBtn: 'ทำให้เป็นภาษาเกาหลี',
+    replyAskLoading: 'กำลังสร้าง…',
+    replyAskHint: 'พิมพ์คำถามแล้วกด「ทำให้เป็นภาษาเกาหลี」',
+    replyAskConverting: 'กำลังแปลงคำถามเป็นภาษาเกาหลี…',
+    replyPreviewHint: 'เลือกสถานการณ์',
+    replyCopy: 'คัดลอก',
+    replyNeedQuestion: 'กรุณาพิมพ์คำถามก่อน',
+    replyFail: 'สร้างข้อความตอบไม่ได้',
+    replyRetry: 'กรุณาลองอีกครั้ง',
+    replyNone: 'สร้างข้อความสำหรับสถานการณ์นี้ไม่ได้',
+    replyMeaningLabel: 'ความหมาย:',
+    replyCopied: 'คัดลอกแล้ว',
+    replyNothingToCopy: 'ไม่มีข้อความให้คัดลอก',
+    copyFail: 'คัดลอกไม่สำเร็จ',
+    retake: 'สแกนประกาศอื่น',
+    errorFallback: 'วิเคราะห์ไม่สำเร็จ กรุณาลองอีกครั้ง',
+    errorRetry: 'ลองอีกครั้ง',
+    needPhotoFirst: 'กรุณาเพิ่มรูปก่อน',
+    speakLabel: 'อ่านออกเสียง',
+  },
+  km: {
+    headline1: 'ព័ត៌មានពីសាលា,',
+    headline2: 'គ្រាន់តែរូបថតមួយ',
+    subcopy: 'ប្រាប់ភ្លាមថាមានអ្វី និងត្រូវធ្វើអ្វី',
+    langLabel: 'ចង់ប្រើភាសាមួយណា?',
+    emptyHint: 'បញ្ចូលរូបថត',
+    btnCamera: 'ថតរូប',
+    btnAlbum: 'ជ្រើសរើសពីអាល់ប៊ុម',
+    btnAnalyze: 'វិភាគរូបថតទាំងនេះ',
+    btnAddMore: 'បន្ថែមរូបថត',
+    addMoreTitle: 'បន្ថែមរូបថត',
+    addMoreSub: 'ថតរូប ឬជ្រើសពីអាល់ប៊ុម',
+    photoHint: '{n}/3',
+    customPlaceholder: 'ឧ. Nepali, Burmese…',
+    customApply: 'អនុវត្ត',
+    typeLangNeedName: 'សូមបញ្ចូលឈ្មោះភាសា',
+    typeLangLoading: 'កំពុងបកប្រែអេក្រង់…',
+    loadingMsg: '📖 កំពុងអានសេចក្តីជូនដំណឹង…',
+    loadingSlow: '🙏 សូមរង់ចាំបន្តិចទៀត…',
+    loadingStep0: '🔍 អានអក្សរ',
+    loadingStep1: '🌐 បកប្រែ',
+    loadingStep2: '✅ រៀបការងារត្រូវធ្វើ',
+    cardTodo: 'ការងារត្រូវធ្វើ',
+    cardWarning: 'ចំណាំ',
+    cardMoney: 'ថ្លៃដើម',
+    cardSupply: 'របស់ត្រូវយក',
+    cardNote: 'កំណត់ចំណាំ',
+    emptyTodos: 'សេចក្តីជូនដំណឹងនេះមិនមានការងារត្រូវធ្វើទេ។',
+    privacyNotice: 'ព័ត៌មានផ្ទាល់ខ្លួនត្រូវបានលាក់',
+    privacyDetail: 'យើងបានលាក់ខ្លឹមសារដែលមើលទៅដូចព័ត៌មានផ្ទាល់ខ្លួន។',
+    transTitle: 'ការបកប្រែពេញ',
+    replyTitle: 'ឆ្លើយតបគ្រូ',
+    replyIntro: 'ជ្រើសស្ថានភាព ចម្លងសារ​ភាសាកូរ៉េ រួចផ្ញើ។',
+    replyAttend: 'ខ្ញុំនឹងចូលរួម',
+    replyDecline: 'ខ្ញុំមិនអាចទៅបាន',
+    replyPaid: 'ខ្ញុំបានបង់រួច',
+    replyAsk: 'ខ្ញុំមានសំណួរ',
+    replySheetSub: 'ជ្រើសស្ថានភាពដើម្បីបានសារភាសាកូរ៉េ។ ចម្លងហើយផ្ញើតាម SMS ឬ KakaoTalk។',
+    replyAskPlaceholder: 'សរសេរសំណួរជាភាសារបស់អ្នក',
+    replyAskBtn: 'ប្តូរជាភាសាកូរ៉េ',
+    replyAskLoading: 'កំពុងបង្កើត…',
+    replyAskHint: 'សរសេរសំណួរ រួចចុច「ប្តូរជាភាសាកូរ៉េ」។',
+    replyAskConverting: 'កំពុងប្តូរសំណួរជាភាសាកូរ៉េ…',
+    replyPreviewHint: 'ជ្រើសស្ថានភាព',
+    replyCopy: 'ចម្លង',
+    replyNeedQuestion: 'សូមសរសេរសំណួរជាមុន',
+    replyFail: 'មិនអាចបង្កើតចម្លើយបាន',
+    replyRetry: 'សូមព្យាយាមម្តងទៀត',
+    replyNone: 'មិនអាចបង្កើតចម្លើយសម្រាប់ស្ថានភាពនេះ',
+    replyMeaningLabel: 'មានន័យថា៖',
+    replyCopied: 'បានចម្លង',
+    replyNothingToCopy: 'គ្មានអ្វីត្រូវចម្លង',
+    copyFail: 'ចម្លងបរាជ័យ',
+    retake: 'ស្កេនសេចក្តីជូនដំណឹងផ្សេង',
+    errorFallback: 'វិភាគបរាជ័យ។ សូមព្យាយាមម្តងទៀត។',
+    errorRetry: 'ព្យាយាមម្តងទៀត',
+    needPhotoFirst: 'សូមបញ្ចូលរូបថតជាមុន',
+    speakLabel: 'អានឮៗ',
+  },
+  mn: {
+    headline1: 'Сургуулийн мэдээ,',
+    headline2: 'нэг зургаар болно',
+    subcopy: 'Юу гэсэн, юу хийхийг шууд хэлнэ',
+    langLabel: 'Аль хэлээр харах вэ?',
+    emptyHint: 'Зураг нэмнэ үү',
+    btnCamera: 'Зураг авах',
+    btnAlbum: 'Цомгоос сонгох',
+    btnAnalyze: 'Шинжлэх',
+    btnAddMore: 'Зураг нэмэх',
+    addMoreTitle: 'Зураг нэмэх',
+    addMoreSub: 'Зураг ав эсвэл цомгоос сонго',
+    photoHint: '{n}/3',
+    customPlaceholder: 'ж: Nepali, Burmese…',
+    customApply: 'Хэрэглэх',
+    typeLangNeedName: 'Хэлний нэр оруулна уу',
+    typeLangLoading: 'Дэлгэцийг орчуулж байна…',
+    loadingMsg: '📖 Мэдэгдэл уншиж байна…',
+    loadingSlow: '🙏 Жаахан хүлээнэ үү…',
+    loadingStep0: '🔍 Бичиг унших',
+    loadingStep1: '🌐 Орчуулж байна',
+    loadingStep2: '✅ Хийх зүйлс жагсаах',
+    cardTodo: 'Хийх зүйлс',
+    cardWarning: 'Анхаарах зүйл',
+    cardMoney: 'Төлбөр',
+    cardSupply: 'Авч явах зүйл',
+    cardNote: 'Тэмдэглэл',
+    emptyTodos: 'Энэ мэдэгдэлд хийх зүйл байхгүй.',
+    privacyNotice: 'Хувийн мэдээллийг дэлгэцээс нуусан',
+    privacyDetail: 'Хувийн мэдээлэл мэт харагдах агуулгыг нуусан.',
+    transTitle: 'Бүтэн орчуулга',
+    replyTitle: 'Багшид хариулах',
+    replyIntro: 'Нөхцөл сонгоод солонгос мессежийг хуулж илгээнэ үү.',
+    replyAttend: 'Оролцоно',
+    replyDecline: 'Явах боломжгүй',
+    replyPaid: 'Төлсөн',
+    replyAsk: 'Асуулт байна',
+    replySheetSub: 'Нөхцөл сонговол солонгос хариу гарна. Хуулж SMS эсвэл KakaoTalk-аар илгээнэ үү.',
+    replyAskPlaceholder: 'Асуултаа өөрийн хэлээр бичнэ үү',
+    replyAskBtn: 'Солонгос болгох',
+    replyAskLoading: 'Үүсгэж байна…',
+    replyAskHint: 'Асуулт бичээд「Солонгос болгох」дарна уу',
+    replyAskConverting: 'Асуултыг солонгос руу хөрвүүлж байна…',
+    replyPreviewHint: 'Нөхцөл сонгоно уу',
+    replyCopy: 'Хуулах',
+    replyNeedQuestion: 'Эхлээд асуулт бичнэ үү',
+    replyFail: 'Хариу үүсгэж чадсангүй',
+    replyRetry: 'Дахин оролдоно уу',
+    replyNone: 'Энэ нөхцөлд хариу үүсгэж чадсангүй',
+    replyMeaningLabel: 'Утга нь:',
+    replyCopied: 'Хуулсан',
+    replyNothingToCopy: 'Хуулах зүйл байхгүй',
+    copyFail: 'Хуулж чадсангүй',
+    retake: 'Өөр мэдэгдэл сканнердах',
+    errorFallback: 'Шинжилгээ амжилтгүй. Дахин оролдоно уу.',
+    errorRetry: 'Дахин оролдох',
+    needPhotoFirst: 'Эхлээд зураг нэмнэ үү',
+    speakLabel: 'Унших',
+  },
+};
+
+Object.keys(GLOSS_UI).forEach(code => {
+  if (!UI[code]) UI[code] = {};
+  UI[code].glossTitle = GLOSS_UI[code].title;
+  UI[code].glossIntro = GLOSS_UI[code].intro;
+});
+
+/* 결과 화면 공통 라벨 — 고정 언어별 (en/ko는 UI에 이미 포함) */
+const RESULT_UI = {
+  vi: {
+    dueUntil: 'Đến {date}',
+    addToCalendar: 'Thêm vào lịch',
+    totalLabel: 'Tổng',
+    needsConfirm: 'Cần kiểm tra',
+    dateUnknown: 'Chưa rõ',
+    wonSuffix: ' won',
+    copyAccount: 'Sao chép số tài khoản',
+    tipLabel: 'Mẹo',
+    overdue: 'Quá hạn',
+    calNoInfo: 'Không có thông tin lịch',
+    calSaved: 'Đã lưu tệp lịch',
+    calEventTitle: 'Sự kiện',
+    accountNoInfo: 'Không có thông tin tài khoản',
+    accountCopied: 'Đã sao chép số tài khoản',
+    saveImage: 'Lưu ảnh tóm tắt',
+    saveImageSaving: 'Đang lưu…',
+    saveImageSaved: 'Đã lưu ảnh tóm tắt',
+    saveImageFail: 'Không lưu được ảnh',
+    saveImageEmpty: 'Chưa có gì để lưu',
+    saveImageWatermark: 'Puri',
+    installApp: 'Cài ứng dụng',
+    installBanner: 'Thêm vào màn hình chính để mở nhanh hơn',
+    installDone: 'Đã cài ứng dụng',
+    installIosHint: 'Nhấn Chia sẻ, rồi chọn “Thêm vào Màn hình chính”',
+    installUnavailable: 'Trình duyệt này không hỗ trợ cài đặt',
+  },
+  'zh-CN': {
+    dueUntil: '{date}截止',
+    addToCalendar: '加入日历',
+    totalLabel: '合计',
+    needsConfirm: '需确认',
+    dateUnknown: '未确认',
+    wonSuffix: '韩元',
+    copyAccount: '复制账号',
+    tipLabel: '提示',
+    overdue: '已过期',
+    calNoInfo: '没有日历信息',
+    calSaved: '已保存日历文件',
+    calEventTitle: '日程',
+    accountNoInfo: '没有账户信息',
+    accountCopied: '已复制账号',
+    saveImage: '保存摘要图',
+    saveImageSaving: '保存中…',
+    saveImageSaved: '已保存摘要图',
+    saveImageFail: '无法保存图片',
+    saveImageEmpty: '还没有可保存的内容',
+    saveImageWatermark: 'Puri',
+    installApp: '安装应用',
+    installBanner: '添加到主屏幕，打开更快',
+    installDone: '已安装应用',
+    installIosHint: '点分享，再选择“添加到主屏幕”',
+    installUnavailable: '当前浏览器无法安装',
+  },
+  'zh-TW': {
+    dueUntil: '{date}截止',
+    addToCalendar: '加入行事曆',
+    totalLabel: '合計',
+    needsConfirm: '需確認',
+    dateUnknown: '未確認',
+    wonSuffix: '韓元',
+    copyAccount: '複製帳號',
+    tipLabel: '提示',
+    overdue: '已過期',
+    calNoInfo: '沒有行事曆資訊',
+    calSaved: '已儲存行事曆檔案',
+    calEventTitle: '行程',
+    accountNoInfo: '沒有帳戶資訊',
+    accountCopied: '已複製帳號',
+    saveImage: '儲存摘要圖',
+    saveImageSaving: '儲存中…',
+    saveImageSaved: '已儲存摘要圖',
+    saveImageFail: '無法儲存圖片',
+    saveImageEmpty: '還沒有可儲存的內容',
+    saveImageWatermark: 'Puri',
+    installApp: '安裝應用程式',
+    installBanner: '加到主畫面，開啟更快',
+    installDone: '已安裝應用程式',
+    installIosHint: '點分享，再選「加入主畫面」',
+    installUnavailable: '此瀏覽器無法安裝',
+  },
+  ja: {
+    dueUntil: '{date}まで',
+    addToCalendar: 'カレンダーに追加',
+    totalLabel: '合計',
+    needsConfirm: '要確認',
+    dateUnknown: '未確認',
+    wonSuffix: 'ウォン',
+    copyAccount: '口座番号をコピー',
+    tipLabel: 'ヒント',
+    overdue: '期限切れ',
+    calNoInfo: 'カレンダー情報がありません',
+    calSaved: 'カレンダーファイルを保存しました',
+    calEventTitle: '予定',
+    accountNoInfo: '口座情報がありません',
+    accountCopied: '口座番号をコピーしました',
+    saveImage: '要約画像を保存',
+    saveImageSaving: '保存中…',
+    saveImageSaved: '要約画像を保存しました',
+    saveImageFail: '画像を保存できませんでした',
+    saveImageEmpty: '保存する内容がありません',
+    saveImageWatermark: 'プーリ',
+    installApp: 'アプリをインストール',
+    installBanner: 'ホーム画面に追加するとすぐ開けます',
+    installDone: 'インストールしました',
+    installIosHint: '共有を押し、「ホーム画面に追加」を選んでください',
+    installUnavailable: 'このブラウザではインストールできません',
+  },
+  th: {
+    dueUntil: 'ถึง {date}',
+    addToCalendar: 'เพิ่มในปฏิทิน',
+    totalLabel: 'รวม',
+    needsConfirm: 'ต้องตรวจสอบ',
+    dateUnknown: 'ไม่ทราบ',
+    wonSuffix: ' วอน',
+    copyAccount: 'คัดลอกเลขบัญชี',
+    tipLabel: 'เคล็ดลับ',
+    overdue: 'เลยกำหนด',
+    calNoInfo: 'ไม่มีข้อมูลปฏิทิน',
+    calSaved: 'บันทึกไฟล์ปฏิทินแล้ว',
+    calEventTitle: 'นัดหมาย',
+    accountNoInfo: 'ไม่มีข้อมูลบัญชี',
+    accountCopied: 'คัดลอกเลขบัญชีแล้ว',
+    saveImage: 'บันทึกรูปสรุป',
+    saveImageSaving: 'กำลังบันทึก…',
+    saveImageSaved: 'บันทึกรูปสรุปแล้ว',
+    saveImageFail: 'บันทึกรูปไม่ได้',
+    saveImageEmpty: 'ยังไม่มีอะไรให้บันทึก',
+    saveImageWatermark: 'Puri',
+    installApp: 'ติดตั้งแอป',
+    installBanner: 'เพิ่มไปหน้าจอหลักเพื่อเปิดได้เร็วขึ้น',
+    installDone: 'ติดตั้งแอปแล้ว',
+    installIosHint: 'แตะแชร์ แล้วเลือก “เพิ่มไปยังหน้าโฮม”',
+    installUnavailable: 'เบราว์เซอร์นี้ติดตั้งไม่ได้',
+  },
+  km: {
+    dueUntil: 'ដល់ {date}',
+    addToCalendar: 'បញ្ចូលប្រតិទិន',
+    totalLabel: 'សរុប',
+    needsConfirm: 'ត្រូវពិនិត្យ',
+    dateUnknown: 'មិនដឹង',
+    wonSuffix: ' វ៉ុន',
+    copyAccount: 'ចម្លងលេខគណនី',
+    tipLabel: 'គន្លឹះ',
+    overdue: 'ហួសកាលកំណត់',
+    calNoInfo: 'គ្មានព័ត៌មានប្រតិទិន',
+    calSaved: 'បានរក្សាទុកឯកសារប្រតិទិន',
+    calEventTitle: 'ព្រឹត្តិការណ៍',
+    accountNoInfo: 'គ្មានព័ត៌មានគណនី',
+    accountCopied: 'បានចម្លងលេខគណនី',
+    saveImage: 'រក្សាទុករូបសង្ខេប',
+    saveImageSaving: 'កំពុងរក្សាទុក…',
+    saveImageSaved: 'បានរក្សាទុករូបសង្ខេប',
+    saveImageFail: 'មិនអាចរក្សាទុករូបភាព',
+    saveImageEmpty: 'មិនទាន់មានអ្វីត្រូវរក្សាទុក',
+    saveImageWatermark: 'Puri',
+    installApp: 'ដំឡើងកម្មវិធី',
+    installBanner: 'បន្ថែមទៅអេក្រង់ដើម ដើម្បីបើកកាន់តែលឿន',
+    installDone: 'បានដំឡើងកម្មវិធី',
+    installIosHint: 'ចុច Share រួចជ្រើស “Add to Home Screen”',
+    installUnavailable: 'កម្មវិធីរុករកនេះមិនអាចដំឡើងបានទេ',
+  },
+  mn: {
+    dueUntil: '{date} хүртэл',
+    addToCalendar: 'Календарт нэмэх',
+    totalLabel: 'Нийт',
+    needsConfirm: 'Шалгах хэрэгтэй',
+    dateUnknown: 'Тодорхойгүй',
+    wonSuffix: ' вон',
+    copyAccount: 'Дансны дугаар хуулах',
+    tipLabel: 'Зөвлөгөө',
+    overdue: 'Хугацаа хэтэрсэн',
+    calNoInfo: 'Календарын мэдээлэл байхгүй',
+    calSaved: 'Календарын файлыг хадгаллаа',
+    calEventTitle: 'Үйл явдал',
+    accountNoInfo: 'Дансны мэдээлэл байхгүй',
+    accountCopied: 'Дансны дугаарыг хууллаа',
+    saveImage: 'Хураангуй зураг хадгалах',
+    saveImageSaving: 'Хадгалж байна…',
+    saveImageSaved: 'Хураангуй зургийг хадгаллаа',
+    saveImageFail: 'Зургийг хадгалж чадсангүй',
+    saveImageEmpty: 'Хадгалах зүйл байхгүй',
+    saveImageWatermark: 'Puri',
+    installApp: 'Апп суулгах',
+    installBanner: 'Нүүр дэлгэцэд нэмбэл илүү хурдан нээнэ',
+    installDone: 'Апп суулгалаа',
+    installIosHint: 'Share дарж “Add to Home Screen” сонгоно уу',
+    installUnavailable: 'Энэ хөтөч дээр суулгах боломжгүй',
+  },
+};
+Object.keys(RESULT_UI).forEach(code => {
+  if (!UI[code]) UI[code] = {};
+  Object.assign(UI[code], RESULT_UI[code]);
+});
+
+/* G-3~⑪ 결과/접근성 라벨 — 고정 언어 (en/ko는 UI에 포함) */
+const EXTRA_UI = {
+  vi: {
+    supplyProgress: '{done}/{total} xong',
+    contrastToggle: 'Tương phản cao',
+    contrastOn: 'Đã bật tương phản cao',
+    contrastOff: 'Đã tắt tương phản cao',
+    docTypeApply: 'Đơn / đăng ký',
+    docTypePay: 'Thanh toán',
+    docTypeSupply: 'Đồ mang theo',
+    docTypeInfo: 'Thông tin',
+    docTypeEvent: 'Sự kiện',
+    tabGlance: 'Nhìn nhanh',
+    tabDetail: 'Chi tiết',
+    tabGlanceEmpty: 'Không có việc gấp hay cảnh báo.',
+    tabDetailEmpty: 'Không có phí, đồ mang theo hay chi tiết thêm.',
+  },
+  'zh-CN': {
+    supplyProgress: '已完成 {done}/{total}',
+    contrastToggle: '高对比度',
+    contrastOn: '已开启高对比度',
+    contrastOff: '已关闭高对比度',
+    docTypeApply: '申请',
+    docTypePay: '缴费',
+    docTypeSupply: '准备物',
+    docTypeInfo: '信息传达',
+    docTypeEvent: '活动',
+    tabGlance: '一眼看懂',
+    tabDetail: '详细查看',
+    tabGlanceEmpty: '没有紧急待办或注意事项。',
+    tabDetailEmpty: '没有费用、准备物或其他详情。',
+  },
+  'zh-TW': {
+    supplyProgress: '已完成 {done}/{total}',
+    contrastToggle: '高對比',
+    contrastOn: '已開啟高對比',
+    contrastOff: '已關閉高對比',
+    docTypeApply: '申請',
+    docTypePay: '繳費',
+    docTypeSupply: '準備物',
+    docTypeInfo: '資訊傳達',
+    docTypeEvent: '活動',
+    tabGlance: '一眼看懂',
+    tabDetail: '詳細查看',
+    tabGlanceEmpty: '沒有緊急待辦或注意事項。',
+    tabDetailEmpty: '沒有費用、準備物或其他詳情。',
+  },
+  ja: {
+    supplyProgress: '{total}件中{done}件完了',
+    contrastToggle: 'ハイコントラスト',
+    contrastOn: 'ハイコントラスト ON',
+    contrastOff: 'ハイコントラスト OFF',
+    docTypeApply: '申請',
+    docTypePay: '納入',
+    docTypeSupply: '持ち物',
+    docTypeInfo: 'お知らせ',
+    docTypeEvent: '行事',
+    tabGlance: 'ひと目で',
+    tabDetail: '詳しく',
+    tabGlanceEmpty: '急ぎの用事や注意事項はありません。',
+    tabDetailEmpty: '費用・持ち物・その他の詳細はありません。',
+  },
+  th: {
+    supplyProgress: 'เสร็จ {done}/{total}',
+    contrastToggle: 'คอนทราสต์สูง',
+    contrastOn: 'เปิดคอนทราสต์สูงแล้ว',
+    contrastOff: 'ปิดคอนทราสต์สูงแล้ว',
+    docTypeApply: 'ใบสมัคร',
+    docTypePay: 'ชำระเงิน',
+    docTypeSupply: 'ของที่ต้องเตรียม',
+    docTypeInfo: 'แจ้งข่าว',
+    docTypeEvent: 'กิจกรรม',
+    tabGlance: 'ดูคร่าวๆ',
+    tabDetail: 'ดูละเอียด',
+    tabGlanceEmpty: 'ไม่มีงานด่วนหรือคำเตือน',
+    tabDetailEmpty: 'ไม่มีค่าใช้จ่าย ของเตรียม หรือรายละเอียดอื่น',
+  },
+  km: {
+    supplyProgress: 'បានរួច {done}/{total}',
+    contrastToggle: 'កម្រិតពណ៌ខ្ពស់',
+    contrastOn: 'បានបើកកម្រិតពណ៌ខ្ពស់',
+    contrastOff: 'បានបិទកម្រិតពណ៌ខ្ពស់',
+    docTypeApply: 'ពាក្យសុំ',
+    docTypePay: 'បង់ប្រាក់',
+    docTypeSupply: 'របស់ត្រូវយក',
+    docTypeInfo: 'ផ្តល់ព័ត៌មាន',
+    docTypeEvent: 'ព្រឹត្តិការណ៍',
+    tabGlance: 'មើលរហ័ស',
+    tabDetail: 'មើលលម្អិត',
+    tabGlanceEmpty: 'គ្មានការងារបន្ទាន់ ឬការព្រមាន។',
+    tabDetailEmpty: 'គ្មានថ្លៃដើម របស់ត្រូវយក ឬព័ត៌មានបន្ថែម។',
+  },
+  mn: {
+    supplyProgress: '{total}-аас {done} дууссан',
+    contrastToggle: 'Өндөр контраст',
+    contrastOn: 'Өндөр контраст асаалттай',
+    contrastOff: 'Өндөр контраст унтраалттай',
+    docTypeApply: 'Өргөдөл',
+    docTypePay: 'Төлбөр',
+    docTypeSupply: 'Авч явах зүйл',
+    docTypeInfo: 'Мэдээлэл',
+    docTypeEvent: 'Арга хэмжээ',
+    tabGlance: 'Товчоор',
+    tabDetail: 'Дэлгэрэнгүй',
+    tabGlanceEmpty: 'Яаралтай ажил, анхааруулга байхгүй.',
+    tabDetailEmpty: 'Төлбөр, авч явах зүйл, нэмэлт мэдээлэл байхгүй.',
+  },
+};
+Object.keys(EXTRA_UI).forEach(code => {
+  if (!UI[code]) UI[code] = {};
+  Object.assign(UI[code], EXTRA_UI[code]);
+});
+
+function loadCustomCache() {
+  try {
+    customLangs = JSON.parse(localStorage.getItem(LS_CUSTOM) || '[]');
+    if (!Array.isArray(customLangs)) customLangs = [];
+    // 예전에 저장된 항목에 flagCc가 없으면 보강
+    let patched = false;
+    customLangs = customLangs.map(l => {
+      if (l && !l.flagCc) {
+        const cc = flagCcForLangCode(l.code);
+        if (cc) { patched = true; return { ...l, flagCc: cc }; }
+      }
+      return l;
+    });
+    if (patched) {
+      try { localStorage.setItem(LS_CUSTOM, JSON.stringify(customLangs)); } catch { /* ignore */ }
+    }
+  } catch { customLangs = []; }
+  try {
+    customUiCache = JSON.parse(localStorage.getItem(LS_UI_CACHE) || '{}');
+    if (!customUiCache || typeof customUiCache !== 'object') customUiCache = {};
+  } catch { customUiCache = {}; }
+  try {
+    const saved = localStorage.getItem(LS_LANG);
+    if (saved) currentLang = saved;
+  } catch { /* ignore */ }
+}
+
+function persistCustomCache() {
+  try {
+    localStorage.setItem(LS_CUSTOM, JSON.stringify(customLangs.slice(0, 12)));
+    localStorage.setItem(LS_UI_CACHE, JSON.stringify(customUiCache));
+    localStorage.setItem(LS_LANG, currentLang);
+  } catch { /* ignore */ }
+}
+
+function getUiBundle() {
+  if (UI[currentLang]) return { ...UI_EN, ...UI[currentLang] };
+  if (customUiCache[currentLang]) return { ...UI_EN, ...customUiCache[currentLang] };
+  return { ...UI_EN };
+}
+
+function formatPhotoHint(tpl, n) {
+  return String(tpl || '{n}/3').replace('{n}', String(n));
+}
+
+/* 공통 아이콘 (체크/화살표/닫기/복사/쉐브론) — 인라인 SVG */
+const ICON = {
+  check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M5 15V5.5A1.5 1.5 0 016.5 4H15"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4V8z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  arrowL: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
+  arrowR: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 16.5V20h3.5L18 9.5 14.5 6 4 16.5z"/></svg>',
+  /* 스피커(음성) — 음표 대신 일반적인 volume 아이콘 */
+  speaker: '<svg viewBox="0 0 24 24"><polygon class="spk-fill" points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+};
+function icon(name) {
+  return `<span class="ico">${ICON[name] || ''}</span>`;
+}
+
+function applyCaptureLang() {
+  const c = getUiBundle();
+  const hl = document.getElementById('heroHeadline');
+  if (hl) hl.innerHTML = `${c.headline1}<br>${c.headline2}`;
+  const sub = document.getElementById('heroSubcopy');
+  if (sub) sub.textContent = c.subcopy;
+  const lab = document.getElementById('langGridLabel');
+  if (lab) lab.textContent = c.langLabel;
+  const cam = document.getElementById('btnCamera');
+  if (cam) cam.innerHTML = icon('camera') + c.btnCamera;
+  const alb = document.getElementById('btnAlbum');
+  if (alb) alb.textContent = c.btnAlbum;
+  const an = document.getElementById('btnAnalyze');
+  if (an) an.textContent = c.btnAnalyze;
+  const add = document.getElementById('btnAddMore');
+  if (add) add.textContent = c.btnAddMore;
+  const addTitle = document.getElementById('addPhotoTitle');
+  if (addTitle) addTitle.textContent = c.addMoreTitle || c.btnAddMore;
+  const addSub = document.getElementById('addPhotoSub');
+  if (addSub) addSub.textContent = c.addMoreSub;
+  const addCam = document.getElementById('addPhotoCam');
+  if (addCam) addCam.innerHTML = icon('camera') + c.btnCamera;
+  const addAlb = document.getElementById('addPhotoAlbum');
+  if (addAlb) addAlb.textContent = c.btnAlbum;
+  const hint = document.querySelector('#captureEmpty .hint');
+  if (hint) hint.textContent = c.emptyHint || UI_EN.emptyHint;
+  const inp = document.getElementById('customLangInput');
+  if (inp) inp.placeholder = c.customPlaceholder || UI_EN.customPlaceholder;
+  const applyBtn = document.getElementById('customLangApply');
+  if (applyBtn) applyBtn.textContent = c.customApply || 'Apply';
+
+  // 로딩 (이모지는 항상 유지 — 커스텀 번역본에 이모지가 빠져도 복구)
+  const ensureEmoji = (emoji, text) => {
+    const t = String(text || '').replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\s*/u, '').trim();
+    return `${emoji} ${t}`;
+  };
+  const loadMsg = document.getElementById('loadingMsg');
+  if (loadMsg && !loadingInterval) loadMsg.textContent = ensureEmoji('📖', c.loadingMsg);
+  const steps = document.querySelectorAll('#loadingSteps span');
+  if (steps[0]) steps[0].textContent = ensureEmoji('🔍', c.loadingStep0);
+  if (steps[1]) steps[1].textContent = ensureEmoji('🌐', c.loadingStep1);
+  if (steps[2]) steps[2].textContent = ensureEmoji('✅', c.loadingStep2);
+
+  // 결과 크롬
+  const priv = document.getElementById('privacyNoticeText');
+  if (priv) priv.textContent = c.privacyNotice;
+  const transTitle = document.getElementById('transTitle');
+  if (transTitle) transTitle.textContent = c.transTitle;
+  const replyTitle = document.getElementById('replyCardTitle');
+  if (replyTitle) replyTitle.textContent = c.replyTitle;
+  const replyIntro = document.getElementById('replyCardIntro');
+  if (replyIntro) replyIntro.textContent = c.replyIntro;
+  const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+  /* 이모지 서rogate 깨짐 방지 — 반드시 u 플래그로 통째로 제거 */
+  const withMark = (mark, text) => {
+    const t = String(text || '').replace(/^(✅|❌|💰|❓)\s*/u, '').trim();
+    return `${mark} ${t}`;
+  };
+  setTxt('replyBtnAttend', withMark('✅', c.replyAttend));
+  setTxt('replyBtnDecline', withMark('❌', c.replyDecline));
+  setTxt('replyBtnPaid', withMark('💰', c.replyPaid));
+  setTxt('replyBtnAsk', withMark('❓', c.replyAsk));
+  setTxt('replyOptAttend', withMark('✅', c.replyAttend));
+  setTxt('replyOptDecline', withMark('❌', c.replyDecline));
+  setTxt('replyOptPaid', withMark('💰', c.replyPaid));
+  setTxt('replyOptAsk', withMark('❓', c.replyAsk));
+  setTxt('replySheetTitle', c.replyTitle);
+  setTxt('replySheetSub', c.replySheetSub || c.replyIntro);
+  if (!currentReplyKo) setTxt('replyPreview', c.replyPreviewHint || '…');
+  setTxt('replyCopyLabel', c.replyCopy || 'Copy');
+  setTxt('btnMakeAskReply', c.replyAskBtn || '…');
+  const askInput = document.getElementById('replyAskInput');
+  if (askInput) askInput.placeholder = c.replyAskPlaceholder || '';
+  setTxt('btnRetake', c.retake);
+  setTxt('btnErrorRetry', c.errorRetry);
+  setTxt('btnSaveImage', c.saveImage || 'Save summary image');
+  setTxt('btnInstallTop', c.installApp || 'Install app');
+  setTxt('btnInstallBanner', c.installApp || 'Install app');
+  setTxt('installBannerText', c.installBanner || '');
+  setTxt('tabBtnGlance', c.tabGlance || 'At a glance');
+  setTxt('tabBtnDetail', c.tabDetail || 'Details');
+  const ct = document.getElementById('btnContrast');
+  if (ct) {
+    const on = document.body.classList.contains('contrast-high');
+    ct.setAttribute('aria-label', on ? (c.contrastOn || c.contrastToggle) : (c.contrastOff || c.contrastToggle));
+    ct.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  updateSupplyProgress();
+
+  // 음성 버튼: 스피커 아이콘
+  hydrateSpeakButtons(c.speakLabel);
+
+  updateCaptureThumbs();
+}
+
+function hydrateSpeakButtons(label) {
+  const lab = label || getUiBundle().speakLabel || 'Read aloud';
+  ['transSpeakBtn', 'summarySpeakBtn'].forEach(id => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.innerHTML = icon('speaker');
+    btn.setAttribute('aria-label', lab);
+  });
+}
+
+function flagMarkup(l) {
+  const label = l.name || l.label || l.code || '';
+  if (l.flagCc) {
+    return `<img class="flag-img" src="https://flagcdn.com/w80/${l.flagCc}.png"
+      width="40" height="28" alt="" loading="lazy"
+      onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+      <span class="flag-fallback" aria-hidden="true">${l.flag || '🌐'}</span>`;
+  }
+  return `<span class="flag-fallback" style="display:block" aria-hidden="true">${l.flag || '🌐'}</span>`;
+}
+
+function renderLangTile(l, selected) {
+  const codeAttr = String(l.code).replace(/'/g, "\\'");
+  const label = l.name || l.label || l.code;
+  return `<button type="button" class="lang-tile ${selected ? 'sel' : ''}"
+    onclick="selectLang('${codeAttr}', false)" aria-label="${label}">
+    ${flagMarkup(l)}
+    <span class="name">${label}</span>
+  </button>`;
+}
+
+function renderLangGrid() {
+  const grid = document.getElementById('captureLangGrid');
+  const extras = document.getElementById('customLangExtras');
+  const sheetList = document.getElementById('langSheetList');
+  const cur = LANGS.find(l => l.code === currentLang);
+  const customHit = customLangs.find(l => l.code === currentLang);
+  const isCustom = !cur;
+
+  if (grid) {
+    grid.innerHTML = LANGS.map(l => renderLangTile(l, l.code === currentLang)).join('');
+  }
+
+  if (extras) {
+    if (customLangs.length) {
+      extras.classList.add('show');
+      extras.innerHTML = customLangs.map(l =>
+        renderLangTile(
+          {
+            code: l.code,
+            flag: l.flag || '🌐',
+            flagCc: l.flagCc || flagCcForLangCode(l.code),
+            name: l.label || l.code,
+          },
+          l.code === currentLang
+        )
+      ).join('');
+    } else {
+      extras.classList.remove('show');
+      extras.innerHTML = '';
+    }
+  }
+
+  if (sheetList) {
+    const sheetItems = [
+      ...LANGS.map(l => ({ code: l.code, flag: l.flag, flagCc: l.flagCc, name: l.name })),
+      ...customLangs.map(l => ({
+        code: l.code,
+        flag: l.flag || '🌐',
+        flagCc: l.flagCc || flagCcForLangCode(l.code),
+        name: l.label || l.code,
+      })),
+    ];
+    sheetList.innerHTML = sheetItems.map(l => `
+      <div class="sheet-lang-opt ${l.code === currentLang ? 'sel' : ''}" onclick="selectLang('${String(l.code).replace(/'/g, "\\'")}', true)">
+        ${l.flagCc
+          ? `<img class="flag-img" src="https://flagcdn.com/w40/${l.flagCc}.png" width="22" height="16" alt="" style="border-radius:2px">`
+          : `<span class="flag">${l.flag}</span>`}
+        <span>${l.name}</span><span class="tick">✓</span>
+      </div>`).join('');
+  }
+
+  const flagEl = document.getElementById('langFlag');
+  const nameEl = document.getElementById('langName');
+  if (flagEl) {
+    const cc = cur ? cur.flagCc : (customHit && (customHit.flagCc || flagCcForLangCode(customHit.code)));
+    if (cc) {
+      flagEl.innerHTML = `<img src="https://flagcdn.com/w40/${cc}.png" width="20" height="15" alt="" style="border-radius:2px;vertical-align:middle">`;
+    } else {
+      flagEl.textContent = cur ? cur.flag : (customHit ? (customHit.flag || '🌐') : '🌐');
+    }
+  }
+  if (nameEl) nameEl.textContent = cur ? cur.name : (customHit ? (customHit.label || currentLang) : currentLang);
+
+  const trigger = document.getElementById('langCustomTrigger');
+  const label = document.getElementById('langCustomTriggerLabel');
+  const body = document.getElementById('langCustomBody');
+  if (trigger && label && body) {
+    if (isCustom) {
+      label.textContent = `Custom: ${currentLang}`;
+      trigger.classList.add('open');
+      body.style.maxHeight = '999px';
+    } else {
+      label.textContent = 'Type your language / 직접 입력';
+      trigger.classList.remove('open');
+      body.style.maxHeight = '0px';
+    }
+  }
+
+  applyCaptureLang();
+}
+
+function openCaptureCustom() {
+  const box = document.getElementById('captureCustom');
+  box.classList.add('show');
+  const input = document.getElementById('customLangInput');
+  input.focus();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const t = e.target;
+  if (t && t.id === 'customLangInput') { e.preventDefault(); submitCustomLang('capture'); }
+  if (t && t.id === 'customLangInputSheet') { e.preventDefault(); submitCustomLang('sheet'); }
+});
+
+function selectLang(code, fromSheet) {
+  currentLang = code;
+  try { localStorage.setItem(LS_LANG, currentLang); } catch { /* ignore */ }
+  const customBox = document.getElementById('captureCustom');
+  if (customBox && LANGS.some(l => l.code === code)) customBox.classList.remove('show');
+  renderLangGrid();
+  if (fromSheet) closeSheets();
+  if (document.getElementById('screen-result').classList.contains('active')) {
+    runAnalysis();
+  }
+}
+
+function sanitizeCustomLang(raw) {
+  return (raw || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 30);
+}
+
+async function submitCustomLang(source) {
+  const id = source === 'sheet' ? 'customLangInputSheet' : 'customLangInput';
+  const input = document.getElementById(id) || document.getElementById('customLangInput');
+  const name = sanitizeCustomLang(input && input.value);
+  const needMsg = (getUiBundle().typeLangNeedName) || UI_EN.typeLangNeedName;
+  if (!name) {
+    toast(needMsg);
+    return;
+  }
+
+  const aliasKey = name.toLowerCase();
+  const existing = customLangs.find(
+    l => l.code === aliasKey || (l.label || '').toLowerCase() === aliasKey
+  );
+  const cachedCode = existing
+    ? existing.code
+    : (customUiCache[aliasKey] ? aliasKey : null);
+
+  if (cachedCode && customUiCache[cachedCode]) {
+    input.value = '';
+    const customBox = document.getElementById('captureCustom');
+    if (customBox) customBox.classList.remove('show');
+    if (!customLangs.some(l => l.code === cachedCode)) {
+      customLangs.unshift({
+        code: cachedCode,
+        label: name,
+        flag: '🌐',
+        flagCc: flagCcForLangCode(cachedCode),
+      });
+      persistCustomCache();
+    }
+    selectLang(cachedCode, source === 'sheet');
+    return;
+  }
+
+  const applyBtn = document.getElementById('customLangApply');
+  if (applyBtn) applyBtn.disabled = true;
+  showTranslateProgress(0, 1, name);
+
+  let data = null;
+  try {
+    const res = await fetch('/api/translate-ui', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ langName: name }),
+    });
+
+    const ctype = (res.headers.get('content-type') || '').toLowerCase();
+
+    if (!res.ok) {
+      const errBody = ctype.includes('json') ? await res.json().catch(() => ({})) : {};
+      hideTranslateProgress();
+      toast((errBody && errBody.error) || 'Translation failed');
+      if (applyBtn) applyBtn.disabled = false;
+      return;
+    }
+
+    if (ctype.includes('ndjson') && res.body) {
+      data = await readTranslateNdjson(res.body, name);
+    } else {
+      // 영어 등 즉시 JSON 응답
+      setTranslateProgress(1, 1);
+      data = await res.json();
+    }
+  } catch {
+    hideTranslateProgress();
+    toast('Translation failed');
+    if (applyBtn) applyBtn.disabled = false;
+    return;
+  }
+
+  if (!data || !data.ui) {
+    hideTranslateProgress();
+    toast('Translation failed');
+    if (applyBtn) applyBtn.disabled = false;
+    return;
+  }
+
+  // 적용 직전: 진행률 100%로 고정 (화면 반영 끝날 때까지 오버레이 유지)
+  setTranslateProgress(1, 1);
+  document.getElementById('translateSub').textContent = 'Applying…';
+
+  const code = (data.code || aliasKey).toLowerCase();
+  const label = data.label || name;
+  const ui = data.ui || { ...UI_EN };
+  const flagCc = data.flagCc || flagCcForLangCode(code);
+  customUiCache[code] = ui;
+  customUiCache[aliasKey] = ui;
+  customLangs = [
+    { code, label, flag: data.flag || '🌐', flagCc },
+    ...customLangs.filter(l => l.code !== code),
+  ].slice(0, 12);
+  persistCustomCache();
+
+  input.value = '';
+  const customBox = document.getElementById('captureCustom');
+  if (customBox) customBox.classList.remove('show');
+
+  selectLang(code, source === 'sheet');
+  if (applyBtn) applyBtn.disabled = false;
+
+  // selectLang → renderLangGrid → applyCaptureLang 끝난 뒤에야 닫기
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      hideTranslateProgress();
+      if (data.fallback) toast('Showing English UI (translation limit or unknown language)');
+    });
+  });
+}
+
+function showTranslateProgress(done, total, langLabel) {
+  const ov = document.getElementById('translateOverlay');
+  const title = document.getElementById('translateTitle');
+  const sub = document.getElementById('translateSub');
+  const loading = getUiBundle().typeLangLoading || UI_EN.typeLangLoading;
+  if (title) title.textContent = loading;
+  if (sub) sub.textContent = langLabel ? String(langLabel) : '';
+  setTranslateProgress(done, total);
+  if (ov) ov.classList.add('show');
+}
+
+function setTranslateProgress(done, total) {
+  const t = Math.max(1, total || 1);
+  const d = Math.min(Math.max(0, done || 0), t);
+  const pct = Math.round((d / t) * 100);
+  const fill = document.getElementById('translateBarFill');
+  const pctEl = document.getElementById('translatePct');
+  if (fill) fill.style.width = pct + '%';
+  if (pctEl) pctEl.textContent = `${pct}% · ${d}/${t}`;
+}
+
+function hideTranslateProgress() {
+  const ov = document.getElementById('translateOverlay');
+  if (ov) ov.classList.remove('show');
+}
+
+/** NDJSON 스트림에서 meta/progress/done 이벤트를 읽어 최종 data 반환 */
+async function readTranslateNdjson(body, langLabel) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let final = null;
+  let total = 1;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let msg;
+      try { msg = JSON.parse(trimmed); } catch { continue; }
+      if (msg.type === 'meta') {
+        total = msg.total || 1;
+        showTranslateProgress(0, total, msg.label || langLabel);
+      } else if (msg.type === 'progress') {
+        setTranslateProgress(msg.done || 0, msg.total || total);
+      } else if (msg.type === 'done') {
+        final = msg;
+        setTranslateProgress(msg.total || total, msg.total || total);
+      }
+    }
+  }
+  if (buffer.trim()) {
+    try {
+      const msg = JSON.parse(buffer.trim());
+      if (msg.type === 'done') final = msg;
+    } catch { /* ignore */ }
+  }
+  return final;
+}
+
+/** Gemini/분석 API에 넘길 언어 식별자 — 고정 코드 또는 커스텀 영어 라벨 */
+function langForApi() {
+  const built = LANGS.find(l => l.code === currentLang);
+  if (built) return built.code;
+  const custom = customLangs.find(l => l.code === currentLang);
+  return custom ? (custom.label || currentLang) : currentLang;
+}
+
+
+function toggleCustomLangInput() {
+  const trigger = document.getElementById('langCustomTrigger');
+  const body = document.getElementById('langCustomBody');
+  if (!trigger || !body) return;
+  const opening = !trigger.classList.contains('open');
+  trigger.classList.toggle('open');
+  body.style.maxHeight = opening ? body.scrollHeight + 'px' : '0px';
+  if (opening) {
+    setTimeout(() => {
+      const el = document.getElementById('customLangInputSheet');
+      if (el) el.focus();
+    }, 260);
+  }
+}
+
+loadCustomCache();
+
+/* =========================================================
+   STATE
+   ========================================================= */
+const FALLBACK_ERROR_MSG = '분석에 실패했어요. 다시 시도해주세요.';
+
+function fallbackErrorMsg() {
+  return getUiBundle().errorFallback || FALLBACK_ERROR_MSG;
+}
+
+let result = null;
+// 선택한 안내문 사진들 (최대 3장)
+let imageDataUrls = [];
+let loadingInterval = null;
+// 같은 사진 묶음에 대해 언어별 분석 결과 캐시 — 사진 추가/삭제 시에만 비움
+let resultCache = {};
+const MAX_IMAGES = 3;
+let lightboxIndex = 0;
+let currentReplySit = null;
+let currentReplyKo = '';
+let currentReplyMeaning = '';
+let askReplyCache = { ko: '', meaning: '' };
+
+/* =========================================================
+   FILE PICK + ANALYSIS FLOW
+   ========================================================= */
+function pickCamera() {
+  if (imageDataUrls.length >= MAX_IMAGES) {
+    toast('사진은 최대 3장까지예요');
+    return;
+  }
+  document.getElementById('camInput').click();
+}
+function pickAlbum() {
+  if (imageDataUrls.length >= MAX_IMAGES) {
+    toast('사진은 최대 3장까지예요');
+    return;
+  }
+  document.getElementById('albumInput').click();
+}
+
+function compressImage(dataUrl, maxSide, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      let { width, height } = img;
+      const longerSide = Math.max(width, height);
+      if (longerSide > maxSide) {
+        const scale = maxSide / longerSide;
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => reject(new Error('이미지를 불러오지 못했어요'));
+    img.src = dataUrl;
+  });
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = ev => resolve(ev.target.result);
+    reader.onerror = () => reject(new Error('파일을 읽지 못했어요'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function updateCaptureThumbs() {
+  const row = document.getElementById('thumbRow');
+  const actions = document.getElementById('captureActions');
+  const hint = document.getElementById('photoHint');
+  const addBtn = document.getElementById('btnAddMore');
+  const empty = document.getElementById('captureEmpty');
+  const c = getUiBundle();
+
+  if (!imageDataUrls.length) {
+    row.classList.remove('show');
+    row.innerHTML = '';
+    actions.classList.remove('show');
+    hint.classList.remove('show');
+    if (empty) empty.classList.remove('hide');
+    return;
+  }
+
+  if (empty) empty.classList.add('hide');
+  row.classList.add('show');
+  actions.classList.add('show');
+  hint.classList.add('show');
+  hint.textContent = formatPhotoHint(c.photoHint, imageDataUrls.length);
+  addBtn.style.display = imageDataUrls.length >= MAX_IMAGES ? 'none' : '';
+
+  row.innerHTML = imageDataUrls.map((src, i) => `
+    <div class="thumb-item">
+      <img src="${src}" alt="사진 ${i + 1}">
+      <button type="button" class="rm" onclick="removeImage(${i})" aria-label="사진 제거">${icon('close')}</button>
+    </div>`).join('');
+}
+
+function removeImage(idx) {
+  imageDataUrls.splice(idx, 1);
+  resultCache = {};
+  updateCaptureThumbs();
+}
+
+async function addImagesFromFiles(fileList) {
+  const files = Array.from(fileList || []).filter(f => f && f.type.startsWith('image/'));
+  if (!files.length) return;
+
+  const room = MAX_IMAGES - imageDataUrls.length;
+  if (room <= 0) {
+    toast('사진은 최대 3장까지예요');
+    return;
+  }
+  const toAdd = files.slice(0, room);
+  if (files.length > room) toast(`최대 ${MAX_IMAGES}장까지라 ${toAdd.length}장만 추가했어요`);
+
+  for (const file of toAdd) {
+    try {
+      const original = await readFileAsDataUrl(file);
+      let compressed;
+      try {
+        compressed = await compressImage(original, 1400, 0.8);
+      } catch {
+        compressed = original;
+      }
+      imageDataUrls.push(compressed);
+    } catch {
+      toast('일부 사진을 불러오지 못했어요');
+    }
+  }
+  resultCache = {};
+  updateCaptureThumbs();
+}
+
+async function onFile(e) {
+  const files = e.target.files;
+  await addImagesFromFiles(files);
+  e.target.value = '';
+}
+
+function startLoadingAnimation() {
+  const c = getUiBundle();
+  const ensureEmoji = (emoji, text) => {
+    const t = String(text || '').replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\s*/u, '').trim();
+    return `${emoji} ${t}`;
+  };
+  const steps = document.querySelectorAll('#loadingSteps span');
+  const msgEl = document.getElementById('loadingMsg');
+  if (steps[0]) steps[0].textContent = ensureEmoji('🔍', c.loadingStep0);
+  if (steps[1]) steps[1].textContent = ensureEmoji('🌐', c.loadingStep1);
+  if (steps[2]) steps[2].textContent = ensureEmoji('✅', c.loadingStep2);
+  msgEl.textContent = ensureEmoji('📖', c.loadingMsg);
+  steps.forEach(s => s.classList.remove('on'));
+
+  const startedAt = Date.now();
+  let i = 0;
+  loadingInterval = setInterval(() => {
+    steps.forEach(s => s.classList.remove('on'));
+    steps[i % steps.length].classList.add('on');
+    i++;
+    if (Date.now() - startedAt > 10000) {
+      const slow = getUiBundle().loadingSlow;
+      const t = String(slow || '').replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\s*/u, '').trim();
+      msgEl.textContent = `🙏 ${t}`;
+    }
+  }, 550);
+}
+function stopLoadingAnimation() {
+  clearInterval(loadingInterval);
+  loadingInterval = null;
+}
+
+async function runAnalysis() {
+  if (!imageDataUrls.length) {
+    toast(getUiBundle().needPhotoFirst || '먼저 사진을 찍어주세요');
+    return;
+  }
+
+  const cached = resultCache[currentLang];
+  if (cached) {
+    result = cached;
+    try {
+      renderResult();
+    } catch {
+      showError(fallbackErrorMsg());
+      return;
+    }
+    showScreen('result');
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  showScreen('loading');
+  startLoadingAnimation();
+
+  let res;
+  try {
+    res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ images: imageDataUrls, lang: langForApi() }),
+    });
+  } catch {
+    stopLoadingAnimation();
+    showError(fallbackErrorMsg());
+    return;
+  }
+
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    stopLoadingAnimation();
+    showError(fallbackErrorMsg());
+    return;
+  }
+
+  if (!res.ok) {
+    stopLoadingAnimation();
+    showError((data && data.error) || fallbackErrorMsg());
+    return;
+  }
+
+  result = data;
+  resultCache[currentLang] = data;
+  stopLoadingAnimation();
+
+  try {
+    renderResult();
+  } catch {
+    showError(fallbackErrorMsg());
+    return;
+  }
+
+  showScreen('result');
+  window.scrollTo(0, 0);
+}
+
+/* =========================================================
+   RENDER HELPERS
+   ========================================================= */
+function fmtDate(iso) {
+  if (!iso) return getUiBundle().dateUnknown || 'Unknown';
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${m}/${d}`;
+}
+
+function fmtWon(n) {
+  if (typeof n !== 'number' || isNaN(n)) return '';
+  const suffix = getUiBundle().wonSuffix || ' won';
+  return n.toLocaleString('ko-KR') + suffix;
+}
+
+function dueUntilText(iso) {
+  const tpl = getUiBundle().dueUntil || 'Until {date}';
+  return String(tpl).replace('{date}', fmtDate(iso));
+}
+
+function getBlockCardMeta() {
+  const c = getUiBundle();
+  return {
+    todo:    { cls: 'card todo',    title: c.cardTodo, emoji: '✅' },
+    warning: { cls: 'card warning', title: c.cardWarning, emoji: '⚠️' },
+    money:   { cls: 'card money',   title: c.cardMoney, emoji: '💰' },
+    supply:  { cls: 'card supply',  title: c.cardSupply, emoji: '🎒' },
+    term:    { cls: 'card',         title: null, emoji: '📖' },
+    note:    { cls: 'card note',    title: c.cardNote, emoji: '📌' },
+  };
+}
+
+const BLOCK_KIND_ORDER = ['todo', 'warning', 'money', 'supply', 'term', 'note'];
+
+function groupBlocksByKind(blocks) {
+  const byKind = {};
+  blocks.forEach((block, idx) => {
+    if (!byKind[block.kind]) byKind[block.kind] = [];
+    byKind[block.kind].push({ block, idx });
+  });
+  return BLOCK_KIND_ORDER
+    .filter(kind => byKind[kind] && byKind[kind].length)
+    .map(kind => ({ kind, items: byKind[kind] }));
+}
+
+function renderTodoBody(items) {
+  const c = getUiBundle();
+  return items.map(({ block: t, idx }) => `
+    <div class="todo-item" id="block-${idx}">
+      <div class="chk" onclick="toggleBlockCheck(${idx})">${icon('check')}</div>
+      <div class="todo-text">
+        <div class="todo-title">${t.title ?? ''}</div>
+        <div class="todo-meta">
+          ${t.due ? `<span class="todo-due ${t.soon ? 'soon' : ''}">${dueUntilText(t.due)}</span>` : ''}
+          ${t.confidence === 'low' ? `<span class="todo-confidence">${c.needsConfirm}</span>` : ''}
+        </div>
+        ${t.calendar && t.calendar.date
+          ? `<button class="cal-btn" onclick="addToCalendar(${idx})">${c.addToCalendar}</button>`
+          : ''}
+      </div>
+    </div>`).join('');
+}
+
+function renderWarningBody(items) {
+  return items.map(({ block: w }) => `
+    <div class="warn-item ${w.level === 'high' ? 'high' : ''}">
+      <span class="warn-dot"></span>
+      <span>${w.text ?? ''}</span>
+    </div>`).join('');
+}
+
+function renderMoneyBody(items) {
+  const c = getUiBundle();
+  const rows = items.map(({ block: m, idx }) => {
+    const amount = typeof m.amount === 'number' ? fmtWon(m.amount) : '';
+    const detail = m.detail;
+    const hasAccount = detail && (detail.bank || detail.account);
+    return `
+      <div class="pay-item">
+        <span class="pay-item-label">${m.label ?? ''}</span>
+        <span class="pay-item-amount">${amount}</span>
+      </div>
+      ${m.method || m.dueDate ? `<div class="pay-note">${[m.method, m.dueDate ? dueUntilText(m.dueDate) : ''].filter(Boolean).join(' · ')}</div>` : ''}
+      ${m.confidence === 'low' ? `<div class="pay-confidence">${c.needsConfirm}</div>` : ''}
+      ${hasAccount ? `
+        <div class="pay-detail">
+          <b>${detail.bank || ''}</b> ${detail.account || ''}
+          ${detail.holder ? `(${detail.holder})` : ''}
+        </div>
+        <button class="copy-btn" onclick="copyPaymentAccount(${idx})">${c.copyAccount}</button>
+      ` : ''}`;
+  }).join('');
+
+  const total = items.reduce((s, { block: m }) => s + (typeof m.amount === 'number' ? m.amount : 0), 0);
+  const methods = [...new Set(items.map(({ block: m }) => m.method).filter(Boolean))];
+
+  return `
+    <div class="pay-highlight">
+      <div class="pay-single-label">${c.totalLabel}</div>
+      <div class="pay-row">
+        <span class="pay-amount">${fmtWon(total)}</span>
+        ${methods.length ? `<span class="pay-method">${methods.join(', ')}</span>` : ''}
+      </div>
+    </div>
+    <div class="pay-items">${rows}</div>`;
+}
+
+function formatSupplyProgress(done, total) {
+  const tpl = getUiBundle().supplyProgress || '{done} of {total} done';
+  return String(tpl).replace('{done}', String(done)).replace('{total}', String(total));
+}
+
+function renderSupplyBody(items) {
+  const total = items.length;
+  const list = items.map(({ block: s, idx }) => `
+    <div class="supply-item" id="block-${idx}">
+      <div class="chk sm" onclick="toggleBlockCheck(${idx})">${icon('check')}</div>
+      <div class="supply-name">${s.text ?? ''}</div>
+    </div>`).join('');
+  return `
+    <div class="supply-progress" id="supplyProgress">${formatSupplyProgress(0, total)}</div>
+    ${list}`;
+}
+
+function renderTermBody(items) {
+  const tip = getUiBundle().tipLabel || 'Tip';
+  return items.map(({ block: g }) => `
+    <div class="gloss-item">
+      <div class="gloss-term">${g.term ?? ''}${g.ko ? `<span class="ko">${g.ko}</span>` : ''}</div>
+      <div class="gloss-def">${g.def ?? ''}</div>
+      ${g.tip ? `<div class="gloss-tip"><b>${tip}</b> ${g.tip}</div>` : ''}
+    </div>`).join('');
+}
+
+function renderNoteBody(items) {
+  return items.map(({ block: n }) => `
+    <div class="note-item">${n.text ?? ''}</div>`).join('');
+}
+
+function renderBlockGroup(group) {
+  const meta = getBlockCardMeta()[group.kind];
+  if (!meta) return '';
+
+  const renderers = {
+    todo: renderTodoBody,
+    warning: renderWarningBody,
+    money: renderMoneyBody,
+    supply: renderSupplyBody,
+    term: renderTermBody,
+    note: renderNoteBody,
+  };
+  const renderBody = renderers[group.kind];
+  if (!renderBody) return '';
+
+  const bodyHtml = renderBody(group.items);
+  if (!bodyHtml) return '';
+
+  let title = meta.title;
+  let intro = '';
+  if (group.kind === 'term') {
+    const c = getUiBundle();
+    title = c.glossTitle || (GLOSS_UI[currentLang] || GLOSS_UI.en).title;
+    intro = `<p class="gloss-intro">${c.glossIntro || (GLOSS_UI[currentLang] || GLOSS_UI.en).intro}</p>`;
+  }
+
+  return `
+    <div class="${meta.cls} stagger-in">
+      <div class="card-head"><span class="head-emoji" aria-hidden="true">${meta.emoji}</span> ${title}</div>
+      <div class="card-body">${intro}${bodyHtml}</div>
+    </div>`;
+}
+
+const GLANCE_KINDS = new Set(['todo', 'warning']);
+const DETAIL_KINDS = new Set(['money', 'supply', 'term', 'note']);
+
+function renderBlocksContainer() {
+  const c = getUiBundle();
+  const blocks = (Array.isArray(result.blocks) ? result.blocks : []).map(b => b ?? {});
+  const groups = groupBlocksByKind(blocks);
+
+  const glanceGroups = groups.filter(g => GLANCE_KINDS.has(g.kind));
+  const detailGroups = groups.filter(g => DETAIL_KINDS.has(g.kind));
+
+  let glanceHtml = glanceGroups.map(renderBlockGroup).join('');
+  const hasTodo = blocks.some(b => b.kind === 'todo');
+  if (!hasTodo && glanceGroups.some(g => g.kind === 'warning')) {
+    /* warning만 있어도 OK */
+  } else if (!glanceHtml) {
+    glanceHtml = `<div class="tab-empty">${c.tabGlanceEmpty || ''}</div>`;
+  } else if (!hasTodo) {
+    glanceHtml = `<div class="empty-banner">${c.emptyTodos}</div>` + glanceHtml;
+  }
+
+  let detailHtml = detailGroups.map(renderBlockGroup).join('');
+  if (!detailHtml) {
+    detailHtml = `<div class="tab-empty" id="detailBlocksEmpty">${c.tabDetailEmpty || ''}</div>`;
+  }
+
+  const glanceEl = document.getElementById('blocksGlance');
+  const detailEl = document.getElementById('blocksDetail');
+  if (glanceEl) glanceEl.innerHTML = glanceHtml;
+  if (detailEl) detailEl.innerHTML = detailHtml;
+
+  // stagger delay
+  applyStaggerDelays(document.getElementById('panelGlance'));
+}
+
+function applyStaggerDelays(panel) {
+  if (!panel) return;
+  const items = panel.querySelectorAll('.stagger-in');
+  items.forEach((el, i) => {
+    el.style.animationDelay = `${Math.min(i * 60, 360)}ms`;
+  });
+}
+
+let currentResultTab = 'glance';
+
+function switchResultTab(name, opts) {
+  currentResultTab = name === 'detail' ? 'detail' : 'glance';
+  const glanceBtn = document.getElementById('tabBtnGlance');
+  const detailBtn = document.getElementById('tabBtnDetail');
+  const glancePanel = document.getElementById('panelGlance');
+  const detailPanel = document.getElementById('panelDetail');
+  const isGlance = currentResultTab === 'glance';
+
+  if (glanceBtn) {
+    glanceBtn.classList.toggle('active', isGlance);
+    glanceBtn.setAttribute('aria-selected', isGlance ? 'true' : 'false');
+  }
+  if (detailBtn) {
+    detailBtn.classList.toggle('active', !isGlance);
+    detailBtn.setAttribute('aria-selected', !isGlance ? 'true' : 'false');
+  }
+  if (glancePanel) glancePanel.classList.toggle('active', isGlance);
+  if (detailPanel) {
+    detailPanel.classList.toggle('active', !isGlance);
+    if (!isGlance) applyStaggerDelays(detailPanel);
+  }
+  if (!opts || !opts.silent) playUiSound('tap');
+}
+
+function applyDocTypeTheme(docType) {
+  const screen = document.getElementById('screen-result');
+  if (!screen) return;
+  const allowed = ['신청', '납부', '준비물', '정보전달', '행사'];
+  if (allowed.includes(docType)) screen.setAttribute('data-doctype', docType);
+  else screen.removeAttribute('data-doctype');
+}
+
+function computeDday(deadlineIso) {
+  if (!deadlineIso) return null;
+  const parts = deadlineIso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(n => isNaN(n))) return null;
+  const [y, m, d] = parts;
+  const target = new Date(y, m - 1, d);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  target.setHours(0, 0, 0, 0);
+  const diff = Math.round((target - today) / 86400000);
+  if (diff < 0) return { label: getUiBundle().overdue || 'Past due', over: true };
+  if (diff === 0) return { label: 'D-Day', over: false };
+  return { label: 'D-' + diff, over: false };
+}
+
+function deriveSummaryData() {
+  const s = (result && result.summary) || {};
+  const blocks = Array.isArray(result.blocks) ? result.blocks : [];
+  const docType = (result && result.docType) || '';
+
+  let deadline = typeof s.deadline === 'string' ? s.deadline : null;
+  if (!deadline) {
+    const dues = blocks
+      .filter(b => b && b.kind === 'todo' && typeof b.due === 'string')
+      .map(b => b.due)
+      .sort();
+    deadline = dues[0] || null;
+  }
+
+  const moneyBlocks = blocks.filter(b => b && b.kind === 'money');
+  const moneyTotal = moneyBlocks.reduce((sum, b) => sum + (typeof b.amount === 'number' ? b.amount : 0), 0);
+  const totalAmount = typeof s.totalAmount === 'number' ? s.totalAmount : (moneyBlocks.length ? moneyTotal : null);
+
+  return {
+    deadline,
+    totalAmount,
+    headline: typeof s.headline === 'string' ? s.headline : '',
+    docType,
+  };
+}
+
+const DOC_TYPE_META = {
+  '신청': { icon: '📝', key: 'docTypeApply' },
+  '납부': { icon: '💰', key: 'docTypePay' },
+  '준비물': { icon: '🎒', key: 'docTypeSupply' },
+  '정보전달': { icon: '📢', key: 'docTypeInfo' },
+  '행사': { icon: '📅', key: 'docTypeEvent' },
+};
+
+function docTypeBadgeHtml(docType) {
+  const meta = DOC_TYPE_META[docType];
+  if (!meta) return '';
+  const c = getUiBundle();
+  const label = c[meta.key] || docType;
+  return `<span class="doc-type-badge" aria-label="${label}"><span aria-hidden="true">${meta.icon}</span> ${label}</span>`;
+}
+
+function renderSummaryBlock() {
+  const { deadline, totalAmount, headline, docType } = deriveSummaryData();
+  const lines = [];
+  const skipMoneyDate = docType === '정보전달';
+
+  if (!skipMoneyDate && deadline) {
+    const dday = computeDday(deadline);
+    if (dday) {
+      lines.push(`
+        <div class="summary-line deadline">
+          <span class="summary-dday ${dday.over ? 'over' : ''}">${dday.label}</span>
+          <span class="summary-deadline-date">${dueUntilText(deadline)}</span>
+        </div>`);
+    }
+  }
+  if (!skipMoneyDate && totalAmount !== null) {
+    lines.push(`<div class="summary-line amount"><span class="summary-emoji" aria-hidden="true">💰</span>${fmtWon(totalAmount)}</div>`);
+  }
+  if (headline || docType) {
+    lines.push(`
+      <div class="summary-head-row">
+        <div class="summary-line headline">
+          <span class="summary-emoji" aria-hidden="true">📋</span>${headline || ''}
+          ${docTypeBadgeHtml(docType)}
+        </div>
+        <button type="button" class="speak-btn" id="summarySpeakBtn"
+          onclick="speakSummary()" aria-label="요약 읽어주기"></button>
+      </div>`);
+  }
+
+  document.getElementById('summaryBlock').innerHTML = lines.join('');
+  hydrateSpeakButtons();
+  updateSpeakButtons();
+}
+
+const PRIVACY_FIELD_LABELS = {
+  'child name': '아이 이름',
+  'name': '이름',
+  'phone': '전화번호',
+  'phone number': '전화번호',
+  'student id': '학번',
+  'address': '주소',
+};
+function friendlyPrivacyField(f) {
+  const key = (f || '').toLowerCase().trim();
+  return PRIVACY_FIELD_LABELS[key] || f;
+}
+
+function renderPrivacyNotice() {
+  const p = result.privacy;
+  const notice = document.getElementById('privacyNotice');
+  const detail = document.getElementById('privacyDetail');
+
+  if (!p || !p.hasPersonalInfo) {
+    notice.style.display = 'none';
+    detail.style.maxHeight = '0px';
+    detail.innerHTML = '';
+    notice.classList.remove('open');
+    return;
+  }
+
+  notice.style.display = 'flex';
+  const fields = Array.isArray(p.maskedFields) ? p.maskedFields.map(friendlyPrivacyField).filter(Boolean) : [];
+  detail.innerHTML = fields.length
+    ? `<div class="inner">${fields.join(', ')}</div>`
+    : `<div class="inner">${getUiBundle().privacyDetail}</div>`;
+  notice.classList.remove('open');
+  detail.style.maxHeight = '0px';
+}
+
+function togglePrivacyDetail() {
+  const notice = document.getElementById('privacyNotice');
+  const detail = document.getElementById('privacyDetail');
+  notice.classList.toggle('open');
+  detail.style.maxHeight = (detail.style.maxHeight && detail.style.maxHeight !== '0px')
+    ? '0px'
+    : detail.scrollHeight + 'px';
+}
+
+function renderOrigStrip() {
+  const strip = document.getElementById('origStrip');
+  if (!imageDataUrls.length) {
+    strip.classList.remove('show');
+    strip.innerHTML = '';
+    return;
+  }
+  strip.classList.add('show');
+  strip.innerHTML = imageDataUrls.map((src, i) => `
+    <button type="button" class="orig-thumb" onclick="openLightbox(${i})" aria-label="원본 사진 ${i + 1} 크게 보기">
+      <img src="${src}" alt="원본 ${i + 1}">
+    </button>`).join('');
+}
+
+function openLightbox(idx) {
+  if (!imageDataUrls.length) return;
+  lightboxIndex = Math.max(0, Math.min(idx, imageDataUrls.length - 1));
+  document.getElementById('lightboxImg').src = imageDataUrls[lightboxIndex];
+  document.getElementById('lightboxNav').style.display = imageDataUrls.length > 1 ? 'flex' : 'none';
+  document.getElementById('lightbox').classList.add('show');
+}
+function lightboxStep(delta) {
+  if (!imageDataUrls.length) return;
+  lightboxIndex = (lightboxIndex + delta + imageDataUrls.length) % imageDataUrls.length;
+  document.getElementById('lightboxImg').src = imageDataUrls[lightboxIndex];
+}
+function closeLightbox(event, force) {
+  if (!force && event && event.target && event.target.id !== 'lightbox') return;
+  document.getElementById('lightbox').classList.remove('show');
+}
+
+function renderResult() {
+  applyCaptureLang();
+  renderOrigStrip();
+
+  const dt = document.getElementById('docTitleDisplay');
+  dt.textContent = result.docTitle || '';
+  dt.style.display = result.docTitle ? '' : 'none';
+
+  const fb = document.getElementById('langFallbackNotice');
+  if (result.langFallback) {
+    fb.textContent = "⚠️ We couldn't reliably translate into your requested language, so this is shown in English instead.";
+    fb.style.display = 'block';
+  } else {
+    fb.style.display = 'none';
+  }
+
+  applyDocTypeTheme(result.docType || '');
+  renderSummaryBlock();
+  renderPrivacyNotice();
+  renderBlocksContainer();
+
+  const transCard = document.getElementById('transCard');
+  const replyCard = document.getElementById('replyCard');
+  if (transCard) transCard.classList.add('stagger-in');
+  if (replyCard) replyCard.classList.add('stagger-in');
+
+  /* 한국어 분석: 전문 번역(한국어→한국어)은 숨김. 용어 설명만 한국어로 표시 */
+  const isKoAnalysis = currentLang === 'ko';
+  const translation = isKoAnalysis ? [] : (result.translation || []);
+  if (transCard) transCard.style.display = translation.length ? '' : 'none';
+  const transInner = document.getElementById('transInner');
+  if (transInner) {
+    transInner.innerHTML = translation.map(raw => {
+      const t = raw ?? {};
+      const low = t.confidence === 'low' ? ' low' : '';
+      return `
+      <div class="trans-block${low}">
+        <div class="trans-orig">${t.orig ?? ''}</div>
+        <div class="trans-out">${t.out ?? ''}</div>
+      </div>`;
+    }).join('');
+  }
+
+  switchResultTab('glance', { silent: true });
+  updateSpeakButtons();
+}
+
+function updateSupplyProgress() {
+  const el = document.getElementById('supplyProgress');
+  if (!el) return;
+  const items = document.querySelectorAll('.card.supply .supply-item');
+  if (!items.length) return;
+  const done = document.querySelectorAll('.card.supply .supply-item.checked').length;
+  el.textContent = formatSupplyProgress(done, items.length);
+}
+
+function toggleBlockCheck(idx) {
+  const el = document.getElementById('block-' + idx);
+  if (!el) return;
+  el.classList.toggle('checked');
+  const chk = el.querySelector('.chk');
+  if (chk) chk.classList.toggle('done');
+  updateSupplyProgress();
+  if (el.classList.contains('checked')) playUiSound('tick');
+}
+
+function toggleTrans() {
+  const head = document.getElementById('transHead');
+  const body = document.getElementById('transBody');
+  head.classList.toggle('open');
+  if (body.style.maxHeight && body.style.maxHeight !== '0px') {
+    body.style.maxHeight = '0px';
+  } else {
+    body.style.maxHeight = body.scrollHeight + 40 + 'px';
+  }
+}
+
+function addToCalendar(idx) {
+  const ui = getUiBundle();
+  const c = result.blocks?.[idx]?.calendar;
+  if (!c || !c.date) {
+    toast(ui.calNoInfo);
+    return;
+  }
+  const dt = c.date.replace(/-/g, '');
+  const title = c.title || ui.calEventTitle || 'Event';
+  const ics = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AlrimHelper//KO',
+    'BEGIN:VEVENT',
+    'UID:' + Date.now() + '@alrim',
+    'DTSTART;VALUE=DATE:' + dt,
+    'DTEND;VALUE=DATE:' + dt,
+    'SUMMARY:' + title,
+    'DESCRIPTION:Puri',
+    'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:' + title, 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'
+  ].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = title + '.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+  toast(ui.calSaved);
+}
+
+function copyPaymentAccount(idx) {
+  const ui = getUiBundle();
+  const detail = result.blocks?.[idx]?.detail;
+  const text = `${detail?.bank || ''} ${detail?.account || ''}`.trim();
+  if (!text) {
+    toast(ui.accountNoInfo);
+    return;
+  }
+  navigator.clipboard?.writeText(text)
+    .then(() => {
+      playUiSound('pop');
+      toast(ui.accountCopied);
+    })
+    .catch(() => toast(ui.copyFail));
+}
+
+/* =========================================================
+   Phase G-1: 결과 카드 Canvas → 공유 / 다운로드
+   ========================================================= */
+const SAVE_CARD = {
+  W: 720,
+  pad: 40,
+  bg: '#fbf5ee',
+  paper: '#ffffff',
+  ink: '#33271e',
+  muted: '#857567',
+  rule: '#ecdfd2',
+  primary: '#e0704a',
+  warm: '#d64f38',
+  warmSoft: '#fde3dc',
+};
+
+function wrapCanvasText(ctx, text, maxWidth) {
+  const raw = String(text || '').trim();
+  if (!raw) return [];
+  const words = raw.split(/\s+/);
+  const lines = [];
+  // CJK 등 공백 없는 문장은 글자 단위로 줄바꿈
+  if (words.length === 1 && raw.length > 24) {
+    let line = '';
+    for (const ch of raw) {
+      const test = line + ch;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = ch;
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+  let line = '';
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = w;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function buildResultCardCanvas() {
+  if (!result) return null;
+  const ui = getUiBundle();
+  const { deadline, totalAmount, headline } = deriveSummaryData();
+  const todos = (Array.isArray(result.blocks) ? result.blocks : []).filter(b => b && b.kind === 'todo');
+  const hasContent = deadline || totalAmount !== null || headline || todos.length;
+  if (!hasContent) return null;
+
+  const W = SAVE_CARD.W;
+  const pad = SAVE_CARD.pad;
+  const inner = W - pad * 2;
+  const measure = document.createElement('canvas').getContext('2d');
+  const fontBody = '700 28px "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+  const fontSmall = '600 20px "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+  const fontMark = '800 22px "Avenir Next", "Segoe UI", "Apple SD Gothic Neo", sans-serif';
+  const fontHead = '800 32px "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+  const fontAmount = '800 36px "Segoe UI", "Apple SD Gothic Neo", sans-serif';
+  const fontTodo = '700 24px "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+  const fontDue = '600 18px "Segoe UI", "Apple SD Gothic Neo", sans-serif';
+
+  // 높이 미리 계산
+  let h = pad + 36; // watermark
+  const dday = deadline ? computeDday(deadline) : null;
+  if (dday) h += 56;
+  if (totalAmount !== null) h += 64;
+  if (headline) {
+    measure.font = fontHead;
+    h += wrapCanvasText(measure, headline, inner).length * 40 + 16;
+  }
+  h += 28; // section gap
+  measure.font = fontTodo;
+  if (!todos.length) {
+    h += wrapCanvasText(measure, ui.emptyTodos || '', inner).length * 32 + 8;
+  } else {
+    todos.forEach(t => {
+      measure.font = fontTodo;
+      h += wrapCanvasText(measure, t.title || '', inner - 28).length * 32;
+      if (t.due) h += 28;
+      h += 18;
+    });
+  }
+  h += pad;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = Math.max(h, 280);
+  const ctx = canvas.getContext('2d');
+
+  // 배경
+  ctx.fillStyle = SAVE_CARD.bg;
+  ctx.fillRect(0, 0, W, canvas.height);
+  // 카드 면
+  const cardX = 20; const cardY = 20;
+  const cardW = W - 40; const cardH = canvas.height - 40;
+  ctx.fillStyle = SAVE_CARD.paper;
+  ctx.strokeStyle = SAVE_CARD.rule;
+  ctx.lineWidth = 2;
+  roundRectPath(ctx, cardX, cardY, cardW, cardH, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  let y = pad + 8;
+
+  // 워터마크
+  ctx.font = fontMark;
+  ctx.fillStyle = SAVE_CARD.primary;
+  ctx.fillText(ui.saveImageWatermark || '푸리', pad, y);
+  y += 40;
+
+  // D-day + 기한
+  if (dday) {
+    const badge = dday.label;
+    ctx.font = fontSmall;
+    const bw = ctx.measureText(badge).width + 28;
+    const bh = 36;
+    ctx.fillStyle = dday.over ? SAVE_CARD.warmSoft : SAVE_CARD.warmSoft;
+    roundRectPath(ctx, pad, y - 26, bw, bh, 8);
+    ctx.fill();
+    ctx.fillStyle = SAVE_CARD.warm;
+    ctx.fillText(badge, pad + 14, y);
+    ctx.font = fontBody;
+    ctx.fillStyle = SAVE_CARD.ink;
+    ctx.fillText(dueUntilText(deadline), pad + bw + 16, y);
+    y += 52;
+  }
+
+  // 합계
+  if (totalAmount !== null) {
+    ctx.font = fontSmall;
+    ctx.fillStyle = SAVE_CARD.muted;
+    ctx.fillText(ui.totalLabel || 'Total', pad, y);
+    y += 36;
+    ctx.font = fontAmount;
+    ctx.fillStyle = SAVE_CARD.primary;
+    ctx.fillText(fmtWon(totalAmount), pad, y);
+    y += 48;
+  }
+
+  // 헤드라인
+  if (headline) {
+    ctx.font = fontHead;
+    ctx.fillStyle = SAVE_CARD.ink;
+    const lines = wrapCanvasText(ctx, headline, inner);
+    lines.forEach(line => {
+      ctx.fillText(line, pad, y);
+      y += 40;
+    });
+    y += 8;
+  }
+
+  // 구분선
+  ctx.strokeStyle = SAVE_CARD.rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, y);
+  ctx.lineTo(W - pad, y);
+  ctx.stroke();
+  y += 28;
+
+  // 할 일
+  ctx.font = fontSmall;
+  ctx.fillStyle = SAVE_CARD.muted;
+  ctx.fillText(ui.cardTodo || 'To-do', pad, y);
+  y += 32;
+
+  if (!todos.length) {
+    ctx.font = fontTodo;
+    ctx.fillStyle = SAVE_CARD.muted;
+    wrapCanvasText(ctx, ui.emptyTodos || '', inner).forEach(line => {
+      ctx.fillText(line, pad, y);
+      y += 32;
+    });
+  } else {
+    todos.forEach(t => {
+      // 체크 박스 표시
+      ctx.strokeStyle = SAVE_CARD.primary;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(pad, y - 18, 18, 18);
+
+      ctx.font = fontTodo;
+      ctx.fillStyle = SAVE_CARD.ink;
+      const titleLines = wrapCanvasText(ctx, t.title || '', inner - 28);
+      titleLines.forEach((line, i) => {
+        ctx.fillText(line, pad + 28, y + i * 32);
+      });
+      y += Math.max(titleLines.length, 1) * 32;
+      if (t.due) {
+        ctx.font = fontDue;
+        ctx.fillStyle = SAVE_CARD.primary;
+        ctx.fillText(dueUntilText(t.due), pad + 28, y);
+        y += 26;
+      }
+      y += 14;
+    });
+  }
+
+  return canvas;
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function canvasToBlob(canvas) {
+  return new Promise((resolve, reject) => {
+    if (canvas.toBlob) {
+      canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png');
+    } else {
+      try {
+        const data = canvas.toDataURL('image/png');
+        const bin = atob(data.split(',')[1]);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        resolve(new Blob([arr], { type: 'image/png' }));
+      } catch (e) {
+        reject(e);
+      }
+    }
+  });
+}
+
+function downloadPngBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function saveResultAsImage() {
+  const ui = getUiBundle();
+  const btn = document.getElementById('btnSaveImage');
+  const canvas = buildResultCardCanvas();
+  if (!canvas) {
+    toast(ui.saveImageEmpty);
+    return;
+  }
+
+  if (btn) { btn.disabled = true; btn.textContent = ui.saveImageSaving || ui.saveImage; }
+  try {
+    const blob = await canvasToBlob(canvas);
+    const stamp = new Date();
+    const ymd = [
+      stamp.getFullYear(),
+      String(stamp.getMonth() + 1).padStart(2, '0'),
+      String(stamp.getDate()).padStart(2, '0'),
+    ].join('');
+    const filename = `puri-summary-${ymd}.png`;
+    downloadPngBlob(blob, filename);
+    toast(ui.saveImageSaved);
+  } catch {
+    toast(ui.saveImageFail);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = ui.saveImage || 'Save summary image';
+    }
+  }
+}
+
+/* Reply sheet */
+function openReplySheet(sit) {
+  applyCaptureLang();
+  document.getElementById('overlay').classList.add('show');
+  document.getElementById('replySheet').classList.add('show');
+  selectReplySituation(sit || 'attend');
+}
+
+function selectReplySituation(sit) {
+  currentReplySit = sit;
+  document.querySelectorAll('.reply-sit-opt').forEach(btn => {
+    btn.classList.toggle('sel', btn.dataset.sit === sit);
+  });
+
+  const askBox = document.getElementById('replyAskBox');
+  const preview = document.getElementById('replyPreview');
+  const meaningEl = document.getElementById('replyMeaning');
+  const copyBtn = document.getElementById('btnCopyReply');
+
+  if (sit === 'ask') {
+    askBox.classList.add('show');
+    if (askReplyCache.ko) {
+      showReplyPreview(askReplyCache.ko, askReplyCache.meaning);
+    } else {
+      const c = getUiBundle();
+      currentReplyKo = '';
+      currentReplyMeaning = '';
+      preview.textContent = c.replyAskHint || c.replyPreviewHint;
+      meaningEl.classList.remove('show');
+      meaningEl.innerHTML = '';
+      copyBtn.disabled = true;
+    }
+    return;
+  }
+
+  askBox.classList.remove('show');
+  const replies = (result && result.replies) || {};
+  let item = replies[sit] || {};
+  if (sit === 'attend' && !item.ko && result && typeof result.reply === 'string') {
+    item = { ko: result.reply, meaning: '' };
+  }
+  showReplyPreview(item.ko || '', item.meaning || '');
+}
+
+function showReplyPreview(ko, meaning) {
+  const c = getUiBundle();
+  currentReplyKo = ko || '';
+  currentReplyMeaning = meaning || '';
+  const preview = document.getElementById('replyPreview');
+  const meaningEl = document.getElementById('replyMeaning');
+  const copyBtn = document.getElementById('btnCopyReply');
+
+  preview.textContent = currentReplyKo || c.replyNone;
+  if (currentReplyMeaning) {
+    const label = c.replyMeaningLabel || 'This means:';
+    meaningEl.innerHTML = `<strong>${label}</strong> ${currentReplyMeaning}`;
+    meaningEl.classList.add('show');
+  } else {
+    meaningEl.classList.remove('show');
+    meaningEl.innerHTML = '';
+  }
+  copyBtn.disabled = !currentReplyKo;
+}
+
+async function makeAskReply() {
+  const c = getUiBundle();
+  const input = document.getElementById('replyAskInput');
+  const text = (input.value || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 500);
+  if (!text) {
+    toast(c.replyNeedQuestion);
+    return;
+  }
+
+  const btn = document.getElementById('btnMakeAskReply');
+  btn.disabled = true;
+  btn.textContent = c.replyAskLoading;
+  document.getElementById('replyPreview').textContent = c.replyAskConverting;
+  document.getElementById('btnCopyReply').disabled = true;
+
+  try {
+    const res = await fetch('/api/reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text,
+        lang: langForApi(),
+        context: (result && result.docTitle) || '',
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast((data && data.error) || c.replyFail);
+      document.getElementById('replyPreview').textContent = c.replyRetry;
+      return;
+    }
+    currentReplySit = 'ask';
+    askReplyCache = { ko: data.ko || '', meaning: data.meaning || '' };
+    showReplyPreview(askReplyCache.ko, askReplyCache.meaning);
+  } catch {
+    toast(c.replyFail);
+    document.getElementById('replyPreview').textContent = c.replyRetry;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = c.replyAskBtn;
+  }
+}
+
+function copyReply() {
+  const c = getUiBundle();
+  if (!currentReplyKo) {
+    toast(c.replyNothingToCopy);
+    return;
+  }
+  navigator.clipboard?.writeText(currentReplyKo).then(() => {
+    playUiSound('pop');
+    toast(c.replyCopied);
+    closeSheets();
+  }).catch(() => toast(c.copyFail));
+}
+
+/* TTS */
+const SPEECH_LANG_CANDIDATES = {
+  ko: ['ko-KR', 'ko'],
+  en: ['en-US', 'en-GB', 'en'],
+  vi: ['vi-VN', 'vi'],
+  'zh-CN': ['zh-CN', 'zh-Hans', 'zh'],
+  'zh-TW': ['zh-TW', 'zh-HK', 'zh-Hant', 'zh'],
+  tl: ['fil-PH', 'fil', 'tl'],
+  ru: ['ru-RU', 'ru'],
+  km: ['km-KH', 'km'],
+  mn: ['mn-MN', 'mn'],
+  th: ['th-TH', 'th'],
+  ja: ['ja-JP', 'ja'],
+};
+
+let cachedVoices = [];
+function refreshVoices() {
+  if (!window.speechSynthesis) return;
+  cachedVoices = window.speechSynthesis.getVoices() || [];
+  updateSpeakButtons();
+}
+if (typeof window !== 'undefined' && window.speechSynthesis) {
+  refreshVoices();
+  window.speechSynthesis.onvoiceschanged = refreshVoices;
+}
+
+function speechLangForCurrent() {
+  if (result && result.langFallback) return SPEECH_LANG_CANDIDATES.en;
+  if (SPEECH_LANG_CANDIDATES[currentLang]) return SPEECH_LANG_CANDIDATES[currentLang];
+  const code = String(currentLang || '').toLowerCase();
+  if (/^[a-z]{2}(-[a-z]{2})?$/.test(code)) return [code];
+  return null;
+}
+
+function findVoiceForCurrentLang() {
+  const candidates = speechLangForCurrent();
+  if (!candidates || !cachedVoices.length) return null;
+  for (const cand of candidates) {
+    const lower = cand.toLowerCase();
+    const exact = cachedVoices.find(v => (v.lang || '').toLowerCase() === lower);
+    if (exact) return exact;
+  }
+  const primary = candidates[0].split('-')[0].toLowerCase();
+  return cachedVoices.find(v => (v.lang || '').toLowerCase().startsWith(primary)) || null;
+}
+
+function updateSpeakButtons() {
+  const voice = findVoiceForCurrentLang();
+  const show = !!voice;
+  const summaryBtn = document.getElementById('summarySpeakBtn');
+  const transBtn = document.getElementById('transSpeakBtn');
+  if (summaryBtn) summaryBtn.classList.toggle('show', show);
+  if (transBtn) {
+    const hasTrans = currentLang !== 'ko' && result && result.translation && result.translation.length;
+    transBtn.classList.toggle('show', show && !!hasTrans);
+  }
+}
+
+function speakText(text, btn) {
+  if (!window.speechSynthesis || !text) return;
+  const voice = findVoiceForCurrentLang();
+  if (!voice) return;
+
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = voice;
+  u.lang = voice.lang;
+  u.rate = 0.95;
+  if (btn) {
+    btn.classList.add('speaking');
+    u.onend = () => btn.classList.remove('speaking');
+    u.onerror = () => btn.classList.remove('speaking');
+  }
+  window.speechSynthesis.speak(u);
+}
+
+function speakSummary() {
+  const { headline, deadline, totalAmount } = deriveSummaryData();
+  const parts = [];
+  if (headline) parts.push(headline);
+  if (deadline) parts.push(fmtDate(deadline));
+  if (totalAmount !== null) parts.push(fmtWon(totalAmount));
+  speakText(parts.join('. '), document.getElementById('summarySpeakBtn'));
+}
+
+function speakTranslation() {
+  const lines = (result && result.translation) || [];
+  const text = lines.map(t => (t && t.out) || '').filter(Boolean).join('. ');
+  speakText(text, document.getElementById('transSpeakBtn'));
+}
+
+function openAddPhotoSheet() {
+  if (typeof imageDataUrls !== 'undefined' && imageDataUrls.length >= MAX_IMAGES) {
+    toast('사진은 최대 3장까지예요');
+    return;
+  }
+  document.getElementById('overlay').classList.add('show');
+  document.getElementById('addPhotoSheet').classList.add('show');
+}
+function openLangSheet() {
+  document.getElementById('overlay').classList.add('show');
+  document.getElementById('langSheet').classList.add('show');
+}
+function closeSheets() {
+  document.getElementById('overlay').classList.remove('show');
+  document.getElementById('replySheet').classList.remove('show');
+  document.getElementById('langSheet').classList.remove('show');
+  const addSheet = document.getElementById('addPhotoSheet');
+  if (addSheet) addSheet.classList.remove('show');
+}
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+  document.body.dataset.screen = name;
+}
+
+function showError(message) {
+  document.getElementById('errorMessage').textContent = message || fallbackErrorMsg();
+  const retry = document.getElementById('btnErrorRetry');
+  if (retry) retry.textContent = getUiBundle().errorRetry;
+  showScreen('error');
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function reset() {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  result = null; imageDataUrls = []; resultCache = {};
+  currentReplySit = null; currentReplyKo = ''; currentReplyMeaning = '';
+  askReplyCache = { ko: '', meaning: '' };
+  const screen = document.getElementById('screen-result');
+  if (screen) screen.removeAttribute('data-doctype');
+  document.getElementById('camInput').value = '';
+  document.getElementById('albumInput').value = '';
+  document.getElementById('replyAskInput').value = '';
+  updateCaptureThumbs();
+  document.getElementById('lightbox').classList.remove('show');
+  showScreen('capture');
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener('scroll', () => {
+  document.getElementById('topbar').classList.toggle('scrolled', window.scrollY > 4);
+});
+
+/* ⑪ 고대비 (세션만) — 글자 크기 토글은 제거 */
+let contrastOn = false;
+
+function toggleContrast() {
+  contrastOn = !contrastOn;
+  document.body.classList.toggle('contrast-high', contrastOn);
+  const btn = document.getElementById('btnContrast');
+  const c = getUiBundle();
+  if (btn) {
+    btn.classList.toggle('on', contrastOn);
+    btn.setAttribute('aria-pressed', contrastOn ? 'true' : 'false');
+    btn.setAttribute('aria-label', contrastOn ? (c.contrastOn || c.contrastToggle) : (c.contrastOff || c.contrastToggle));
+  }
+}
+
+/* H-4: Web Audio 짧은 피드백 (파일/CDN 없음, 탭으로만) */
+let uiAudioCtx = null;
+function ensureUiAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!uiAudioCtx) uiAudioCtx = new AC();
+  if (uiAudioCtx.state === 'suspended') uiAudioCtx.resume().catch(() => {});
+  return uiAudioCtx;
+}
+
+function playUiSound(kind) {
+  try {
+    const ctx = ensureUiAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    gain.gain.value = 0.0001;
+
+    if (kind === 'tick') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.exponentialRampToValueAtTime(660, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.04, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+      osc.start(now);
+      osc.stop(now + 0.055);
+    } else if (kind === 'pop') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(320, now + 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.035, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.085);
+    } else {
+      // tap — 탭 전환
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(740, now);
+      gain.gain.exponentialRampToValueAtTime(0.025, now + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+      osc.start(now);
+      osc.stop(now + 0.035);
+    }
+  } catch { /* 오디오 실패는 무시 */ }
+}
+
+/* =========================================================
+   Phase G: PWA 설치 버튼
+   ========================================================= */
+let deferredInstallPrompt = null;
+
+function isPwaStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true;
+}
+
+function isIosSafari() {
+  const ua = navigator.userAgent || '';
+  const iOS = /iPad|iPhone|iPod/.test(ua)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const webkit = /WebKit/.test(ua);
+  const chromeLike = /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+  return iOS && webkit && !chromeLike;
+}
+
+function updateInstallUi() {
+  const top = document.getElementById('btnInstallTop');
+  const banner = document.getElementById('installBanner');
+  if (isPwaStandalone()) {
+    if (top) top.classList.remove('show');
+    if (banner) banner.classList.remove('show');
+    return;
+  }
+  // Chrome: beforeinstallprompt 후 표시 / iOS Safari: 안내 목적으로 표시
+  const show = Boolean(deferredInstallPrompt) || isIosSafari();
+  if (top) top.classList.toggle('show', show);
+  if (banner) banner.classList.toggle('show', show);
+}
+
+async function promptPwaInstall() {
+  const ui = getUiBundle();
+  if (isPwaStandalone()) {
+    toast(ui.installDone);
+    return;
+  }
+  if (deferredInstallPrompt) {
+    try {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      updateInstallUi();
+      if (choice && choice.outcome === 'accepted') toast(ui.installDone);
+    } catch {
+      toast(ui.installUnavailable);
+    }
+    return;
+  }
+  if (isIosSafari()) {
+    toast(ui.installIosHint);
+    return;
+  }
+  toast(ui.installUnavailable);
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updateInstallUi();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  updateInstallUi();
+  toast(getUiBundle().installDone);
+});
+
+updateInstallUi();
+
+renderLangGrid();
+const _cri = document.getElementById('copyReplyIco');
+if (_cri) _cri.innerHTML = ICON.copy;
+const _lbClose = document.querySelector('.lightbox .lb-close');
+if (_lbClose) _lbClose.innerHTML = icon('close').replace('class="ico"', 'class="ico" style="width:18px;height:18px"');
+</script>
+</body>
+</html>
