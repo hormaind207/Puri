@@ -1,36 +1,108 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 푸리 📄
 
-## Getting Started
+> 학교 안내문을 사진 한 장으로 이해하는 도우미
+> 외국인 학부모를 위한 가정통신문 해석 · 번역 · 회신
 
-First, run the development server:
+한국 학교에 다니는 아이의 가정통신문은 부모가 한국어를 잘 읽지 못하면 그대로 묻힙니다. 푸리는 안내문 사진을 찍으면 **무엇을 해야 하는지, 얼마를 내야 하는지, 언제까지인지**를 부모의 언어로 정리해 주고, 선생님께 보낼 한국어 회신문까지 만들어 줍니다.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+번역기와 다른 점은 "번역"이 아니라 **"행동으로 바꾸는 것"**입니다. 안내문에서 할 일·주의사항·비용·준비물을 뽑아 카드로 세우고, 마감일은 캘린더 파일로, 회신은 상황별 한국어 문장으로 바로 쓸 수 있게 만듭니다.
+
+## 무엇을 해 주나
+
+- **한 장 요약**: 화면 맨 위에 마감일 · 총 납부액 · 가장 중요한 행동 한 줄만 고정으로 보여줍니다. 아무것도 안 읽어도 이 세 줄만 보면 됩니다.
+- **할 일 / 주의 / 비용 / 준비물 / 용어 / 메모**: 안내문에 실제로 있는 항목만큼만 카드가 생깁니다. 같은 안내문에 조식·석식비가 따로 있으면 비용 카드도 따로, 미납 시 재인출 같은 불이익은 경고 카드로 분리합니다.
+- **한국 학교 용어 풀이**: 현장체험학습·동의서·방과후학교처럼 한국에만 있는 개념을 부모가 아는 말로 설명합니다.
+- **전문 번역**: 안내문의 실제 문장을 4~8줄로 나눠 번역하고, 손글씨라 확실하지 않은 줄은 따로 표시합니다.
+- **선생님께 회신**: 「참가할게요 / 못 가요 / 납부했어요」 세 가지를 한국어(합니다체)로 만들어 주고, 보내기 전에 그 문장이 무슨 뜻인지 부모 언어로 다시 보여줍니다. 자기 언어로 쓴 질문도 정중한 한국어로 바꿔 줍니다.
+- **개인정보 가리기**: 아이 이름·전화번호·학번·주소가 화면에 나오기 전에 `○○○`, `010-****-****`로 바꿔서 보여줍니다.
+- **캘린더 · 이미지 저장**: 마감일이 있으면 `.ics` 파일로 내려받아 휴대폰 캘린더에 넣을 수 있고, 요약 카드를 PNG 이미지로 저장해 가족에게 보낼 수 있습니다.
+- **읽어 주기**: 기기 음성으로 요약과 번역을 소리 내어 읽어 줍니다(그 언어의 음성이 설치된 기기에서만 버튼이 나타납니다).
+- **9개 언어 + 직접 입력**: 베트남어 · 중국어(간체/번체) · 크메르어 · 몽골어 · 태국어 · 일본어 · 영어 · 한국어를 고정 제공하고, 목록에 없는 언어(네팔어·스와힐리어 등)는 이름을 직접 입력하면 화면 UI까지 그 언어로 바꿔 줍니다.
+- **사진 3장까지**: 같은 안내문의 여러 장을 한 번에 넣으면 한 건으로 합쳐서 분석합니다.
+
+## 어떻게 동작하나
+
+```
+사진(최대 3장, 1400px·JPEG 0.8로 압축)
+        │
+        ▼
+POST /api/analyze ── Gemini ──▶ blocks[]·summary·translation·privacy·replies
+        │                        (JSON 강제, 필드별 검증·보정)
+        ▼
+카드 렌더링 · .ics 내보내기 · PNG 저장 · TTS
+        │
+        ├─ POST /api/reply        부모 질문 → 한국어 회신 + 뜻 확인
+        └─ POST /api/translate-ui 직접 입력 언어의 화면 문구 (MyMemory + NDJSON 스트림)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 기술 스택
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| 영역 | 사용한 것 |
+|---|---|
+| 프레임워크 | Next.js 14 (App Router) — 화면은 `public/index.html` 한 파일, Next는 API·정적 서빙 담당 |
+| 언어 | TypeScript |
+| AI | Google Gemini API (`generateContent`, JSON 모드) |
+| UI 번역 | MyMemory Translation API (`/api/translate-ui`) |
+| 화면 | 순수 HTML/CSS/JS (프레임워크 없음), 웜톤 라이트 테마 |
+| 앱 설치 | PWA 매니페스트 + 아이콘 + 설치 배너(iOS는 「홈 화면에 추가」 안내) |
+| 배포 | Vercel |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 폴더 구조
 
-## Learn More
+```
+Puri/
+├── app/
+│   ├── api/analyze/route.ts        안내문 사진 → 구조화된 결과 (프롬프트·검증·모델 폴백)
+│   ├── api/reply/route.ts          부모 질문 → 정중한 한국어 회신
+│   ├── api/translate-ui/route.ts   직접 입력 언어의 화면 문구 번역 (MyMemory)
+│   ├── page.tsx                    / → /index.html 리다이렉트
+│   └── layout.tsx                  제목·언어 설정
+├── public/
+│   ├── index.html                  화면 전체(마크업·CSS·스크립트)
+│   ├── manifest.json               PWA 매니페스트
+│   ├── icons/ icon-192·512.png     앱 아이콘
+│   └── fonts/                      크메르어·태국어 Noto 서브셋 woff2
+├── scripts/gen-pwa-icons.ps1       아이콘 생성 스크립트(Windows PowerShell)
+└── .env.example                    필요한 환경 변수
+```
 
-To learn more about Next.js, take a look at the following resources:
+## 실행하기
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm install
+cp .env.example .env.local     # 아래 두 값을 채웁니다
+npm run dev                    # http://localhost:3000
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| 환경 변수 | 필수 | 설명 |
+|---|---|---|
+| `GEMINI_API_KEY` | 필요 | [Google AI Studio](https://aistudio.google.com/apikey)에서 발급. 서버에서만 씁니다. |
+| `MYMEMORY_EMAIL` | 선택 | 직접 입력 언어의 UI 번역용. 이메일을 넣으면 일일 한도가 5,000자 → 50,000자로 늘어납니다. 비워 두면 익명(IP당 5,000자/일). |
 
-## Deploy on Vercel
+## 배포
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Vercel에 올리고 위 환경 변수를 등록하면 끝입니다. 별도 빌드 설정은 필요 없습니다(Next.js 자동 인식).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 구현에서 신경 쓴 것
+
+- **고정 칸을 버리고 `blocks` 배열로**: 처음에는 할 일·주의·비용·준비물·용어를 5개 필드에 나눠 담았는데, 모델이 항목을 합치거나 버리는 일이 잦았습니다. 문서에 실제로 있는 만큼만 종류별 블록을 늘어놓는 순서 있는 배열로 바꿨습니다.
+- **거절하지 않기**: 아이 손글씨 알림장, 노트 사진, 사진을 찍은 사진까지 부모는 올립니다. 읽기 어려우면 `confidence: "low"`로 표시하며 최대한 결과를 냅니다.
+- **지어내지 않기**: 계좌번호가 인쇄되어 있지 않으면 비워 둡니다. 날짜가 이미 지났거나 1년 뒤면 신뢰도를 낮춰 표시합니다.
+- **모델 폴백**: `gemini-3.5-flash` → `gemini-3-flash-preview` → `gemini-3.1-flash-lite` → `gemini-2.5-flash` → `gemini-2.5-flash-lite` 순으로 시도하고, 사용량 초과(429)·모델 없음(404)·타임아웃이면 다음 모델로 넘어갑니다.
+- **입력 살균**: 직접 입력한 언어 이름은 문자·숫자·공백·하이픈·아포스트로피만 남기고 30자로 자릅니다. 그 문자열이 프롬프트의 다른 지시문을 덮어쓰지 못하게 하기 위해서입니다.
+- **글자 깨짐 대응**: 크메르어·태국어는 구형 안드로이드나 Windows에 폰트가 없어 네모(□)로 보이는 경우가 있어, Noto Sans에서 해당 문자 범위만 뽑은 서브셋(14~59KB)을 직접 호스팅했습니다. `unicode-range` 덕분에 그 문자가 화면에 없으면 내려받지 않습니다. 중국어·일본어·몽골어는 OS 기본 폰트로 충분해서 시스템 폰트 이름만 보강했습니다.
+- **국기는 이미지로**: Windows에서 국기 이모지가 `VN` 같은 두 글자로 보이는 문제가 있어 flagcdn 이미지를 씁니다.
+
+## 한계
+
+- 결과는 AI 판독이라 손글씨·저해상도 사진에서는 틀릴 수 있습니다. 확실하지 않은 항목은 신뢰도 표시로 구분하지만, 돈이 오가는 내용은 원문을 한 번 더 확인해야 합니다.
+- 저자원 언어에서 번역 품질이 떨어질 수 있습니다. 이때는 영어로 대체하고 그 사실을 화면에 알립니다(`langFallback`).
+- 직접 입력 언어의 화면 번역은 MyMemory 무료 API에 의존하므로 일일 글자 한도가 있습니다.
+- 사진은 서버에 저장하지 않고 분석에만 쓰지만, 이미지 자체는 Google Gemini로 전송됩니다.
+- 오프라인 캐시는 없습니다(앱처럼 설치되지만 네트워크가 필요합니다).
+- 안내문 외 문서(공지 PDF, 긴 계약서)는 대상이 아닙니다.
+- 개인정보 마스킹은 모델 판단에 기대므로 100% 보장되지 않습니다.
+
+## 만든 과정
+
+2026년 7월 18일 하루에 `v1.0.0` → `v1.0.1` → `v1.1.0` 세 번으로 나눠 올렸습니다. `v1.0.0`에서 앱 본체(화면·매니페스트·폰트·아이콘)를 올렸고, `v1.1.0`에서 분석·회신·화면 번역 API와 화면을 다듬었습니다. (태그는 따로 만들지 않았습니다.)
